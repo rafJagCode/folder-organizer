@@ -68,6 +68,22 @@ describe('generateRulesPlan', () => {
     }
   })
 
+  it('keeps already organized entries, including a date folder that would move into itself', () => {
+    const notes = file('notes', '2024-03/notes.txt')
+    const folder: FileEntry = {
+      id: 'month', name: '2024-03', ext: '', type: 'folder', size: 0,
+      modifiedAt: '2024-03', relativePath: '2024-03'
+    }
+
+    const plan = generateRulesPlan(rootPath, [notes, folder], 'date')
+
+    for (const entry of [notes, folder]) {
+      expect(operationFor(plan, entry)).toMatchObject({
+        action: 'keep', sourceRelativePath: entry.relativePath, targetRelativePath: entry.relativePath
+      })
+    }
+  })
+
   it('groups files and folders by their YYYY-MM modification date', () => {
     const notes = file('notes', 'notes.txt', { modifiedAt: '2024-03' })
     const photo = file('photo', 'photo.jpg', { modifiedAt: '2025-11' })
