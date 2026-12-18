@@ -24,7 +24,8 @@ export default defineConfig({
             tag: 'meta',
             attrs: {
               'http-equiv': 'Content-Security-Policy',
-              content: "default-src 'self'; object-src 'none'; base-uri 'none'"
+              // Radix inserts style elements for scrollbar handling.
+              content: "default-src 'self'; style-src-elem 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
             },
             injectTo: 'head-prepend'
           }
