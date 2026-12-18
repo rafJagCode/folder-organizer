@@ -10,6 +10,7 @@
     "build": "npm run typecheck && electron-vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "dist:win": "npm run build && electron-builder --win --publish never",
     "postinstall": "install-electron"
   },
   "dependencies": {
@@ -28,11 +29,20 @@
     "@vitejs/plugin-react": "^6.1.2",
     "autoprefixer": "^10.4.27",
     "electron": "^44.7.2",
+    "electron-builder": "^26.15.3",
     "electron-vite": "^6.0.0",
     "postcss": "^8.5.8",
     "tailwindcss": "^4.3.0",
     "typescript": "^5.9.3",
     "vite": "^8.3.4",
     "vitest": "^4.1.0"
+  },
+  "build": {
+    "appId": "com.folderorganizer.app",
+    "productName": "Folder Organizer",
+    "files": ["out/**/*"],
+    "win": {
+      "target": "nsis"
+    }
   }
 }
