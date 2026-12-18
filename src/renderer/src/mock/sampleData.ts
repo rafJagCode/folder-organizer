@@ -5,6 +5,7 @@ import type {
   OpenRouterModel,
   OperationManifest,
   OrganizationPlan,
+  RuleStrategy,
   ScanOptions
 } from '@shared/ipc'
 
@@ -91,30 +92,72 @@ export function scanSampleFolder({ rootPath, scope, exclusions }: ScanOptions): 
   })
 }
 
-const targetFolders: Record<string, string> = {
+const targetFolders: Record<string, string | undefined> = {
   '.pdf': 'Documents',
   '.xlsx': 'Spreadsheets',
+  '.csv': 'Spreadsheets',
   '.jpg': 'Images',
+  '.png': 'Images',
   '.zip': 'Archives',
   '.docx': 'Documents'
 }
 
-export const SAMPLE_PLAN: OrganizationPlan = {
-  rootPath: downloads,
-  operations: scanSampleFolder({
-    rootPath: downloads,
-    scope: SAMPLE_SETTINGS.defaultScope,
-    exclusions: SAMPLE_SETTINGS.exclusions
-  }).map(({ id, ext, name, relativePath }) => {
-    const targetFolder = targetFolders[ext]
-    return {
-      id,
-      sourceRelativePath: relativePath,
-      targetRelativePath: targetFolder ? `${targetFolder}/${name}` : relativePath,
-      action: targetFolder ? 'move' : 'keep'
-    }
+function buildSamplePlan(rootPath: string, entries: FileEntry[], getFileTarget: (entry: FileEntry) => string): OrganizationPlan {
+  return {
+    rootPath,
+    operations: entries.map((entry) => {
+      const { id, relativePath, type } = entry
+      const targetRelativePath = type === 'file' ? getFileTarget(entry) : relativePath
+
+      return {
+        id,
+        sourceRelativePath: relativePath,
+        targetRelativePath,
+        action: targetRelativePath === relativePath ? 'keep' : 'move'
+      }
+    })
+  }
+}
+
+function sampleSizeFolder(size: number) {
+  if (size < 1024 ** 2) return 'Small'
+  if (size < 10 * 1024 ** 2) return 'Medium'
+  return 'Large'
+}
+
+const ruleFolders = {
+  extension: ({ ext }) => ext ? ext.slice(1).toUpperCase() : 'No extension',
+  date: ({ modifiedAt }) => modifiedAt,
+  size: ({ size }) => sampleSizeFolder(size)
+} satisfies Record<RuleStrategy, (entry: FileEntry) => string>
+
+export function generateSampleRulesPlan(
+  rootPath: string, entries: FileEntry[], strategy: RuleStrategy
+): OrganizationPlan {
+  return buildSamplePlan(rootPath, entries, (entry) => `${ruleFolders[strategy](entry)}/${entry.name}`)
+}
+
+export function generateSampleAiPlan(
+  rootPath: string, entries: FileEntry[], allowRename: boolean
+): OrganizationPlan {
+  return buildSamplePlan(rootPath, entries, ({ ext, name, relativePath }) => {
+    const folder = targetFolders[ext]
+    if (!folder) return relativePath
+
+    const filename = allowRename
+      ? name.slice(0, -ext.length).replace(/(^|[-_])([a-z])/g, (_, separator: string, letter: string) =>
+        `${separator ? ' ' : ''}${letter.toUpperCase()}`
+      ) + name.slice(-ext.length)
+      : name
+    return `${folder}/${filename}`
   })
 }
+
+export const SAMPLE_PLAN = generateSampleAiPlan(downloads, scanSampleFolder({
+  rootPath: downloads,
+  scope: SAMPLE_SETTINGS.defaultScope,
+  exclusions: SAMPLE_SETTINGS.exclusions
+}), false)
 
 export const SAMPLE_HISTORY: OperationManifest[] = [
   {

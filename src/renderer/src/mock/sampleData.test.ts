@@ -14,6 +14,8 @@ import {
   SAMPLE_MODELS,
   SAMPLE_PLAN,
   SAMPLE_SETTINGS,
+  generateSampleAiPlan,
+  generateSampleRulesPlan,
   scanSampleFolder
 } from './sampleData'
 
@@ -39,6 +41,41 @@ describe('renderer sample data', () => {
     const scanIds = scanSampleFolder(options).map(({ id }) => id).sort()
     expect(scanIds.length).toBeGreaterThan(0)
     expect(SAMPLE_PLAN.operations.map(({ id }) => id).sort()).toEqual(scanIds)
+  })
+
+  it.each([
+    ['extension', 'PDF/project-brief.pdf'],
+    ['date', '2026-12/project-brief.pdf'],
+    ['size', 'Small/project-brief.pdf']
+  ] as const)('uses the %s rule and covers all scanned items', (strategy, targetRelativePath) => {
+    const entries = scanSampleFolder({ ...options, scope: 'recursive' })
+    const plan = generateSampleRulesPlan(options.rootPath, entries, strategy)
+
+    expect(OrganizationPlanSchema.parse(plan).rootPath).toBe(options.rootPath)
+    expect(plan.operations.map(({ id }) => id)).toEqual(entries.map(({ id }) => id))
+    expect(plan.operations).toContainEqual({
+      id: 'project-brief.pdf',
+      sourceRelativePath: 'project-brief.pdf',
+      targetRelativePath,
+      action: 'move'
+    })
+  })
+
+  it('uses the selected sample folder and only changes filenames when AI renaming is allowed', () => {
+    const rootPath = SAMPLE_FOLDERS[1]
+    const entries = scanSampleFolder({ ...options, rootPath, scope: 'recursive' })
+    const movesOnly = generateSampleAiPlan(rootPath, entries, false)
+    const withRenames = generateSampleAiPlan(rootPath, entries, true)
+
+    expect(OrganizationPlanSchema.parse(withRenames).rootPath).toBe(rootPath)
+    expect(withRenames.operations.map(({ id }) => id)).toEqual(entries.map(({ id }) => id))
+    expect(movesOnly.operations.every(({ sourceRelativePath, targetRelativePath }) =>
+      sourceRelativePath.split('/').at(-1) === targetRelativePath.split('/').at(-1)
+    )).toBe(true)
+    expect(withRenames.operations).toContainEqual(expect.objectContaining({
+      id: 'timeline.csv', targetRelativePath: 'Spreadsheets/Timeline.csv', action: 'move'
+    }))
+    expect(withRenames.operations).toContainEqual(expect.objectContaining({ id: 'wireframes', action: 'keep' }))
   })
 
   it('changes results by scope and skips excluded names and their descendants', () => {
