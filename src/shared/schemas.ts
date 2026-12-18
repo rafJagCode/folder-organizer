@@ -89,6 +89,7 @@ export const ValidationResultSchema = z.object({
 })
 
 export const ManifestIdSchema = z.string().min(1)
+export const ApiKeySchema = z.string().trim().min(1).regex(/^[^\x00-\x1f\x7f]+$/)
 
 export const OperationManifestSchema = z.object({
   id: ManifestIdSchema,

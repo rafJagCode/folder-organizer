@@ -4,15 +4,23 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_EXCLUSIONS } from '@shared/constants'
 import type { AppSettings, OperationManifest } from '@shared/ipc'
+import { clearApiKey, getApiKey, hasApiKey, saveApiKey } from '../src/main/platform/secrets'
 import { listManifests, loadSettings, saveManifest, saveSettings, updateManifestStatus } from '../src/main/platform/storage'
 
 const electron = vi.hoisted(() => ({
   app: { getPath: vi.fn<(name: string) => string>() },
+  safeStorage: {
+    isEncryptionAvailable: vi.fn<() => boolean>(),
+    getSelectedStorageBackend: vi.fn<() => string>(),
+    encryptString: vi.fn<(key: string) => Buffer>(),
+    decryptString: vi.fn<(key: Buffer) => string>()
+  },
 }))
 
 vi.mock('electron', () => electron)
 
 const apiKey = 'test-secret-api-key'
+const encryptedKey = Buffer.from([25, 30, 55, 80])
 const settings: AppSettings = {
   defaultScope: 'recursive',
   exclusions: ['*.tmp'],
@@ -30,6 +38,10 @@ beforeEach(async () => {
   await mkdir(rootPath)
   vi.clearAllMocks()
   electron.app.getPath.mockReturnValue(userData)
+  electron.safeStorage.isEncryptionAvailable.mockReturnValue(true)
+  electron.safeStorage.getSelectedStorageBackend.mockReturnValue('gnome_libsecret')
+  electron.safeStorage.encryptString.mockReturnValue(encryptedKey)
+  electron.safeStorage.decryptString.mockReturnValue(apiKey)
 })
 
 afterEach(async () => {
@@ -37,6 +49,32 @@ afterEach(async () => {
 })
 
 describe('platform persistence', () => {
+  it('stores only encrypted key bytes and clears the key idempotently', async () => {
+    await expect(getApiKey()).resolves.toBeNull()
+    await expect(hasApiKey()).resolves.toBe(false)
+
+    await saveApiKey(apiKey)
+
+    const [keyFile] = await readdir(userData)
+    expect(await readFile(join(userData, keyFile))).toEqual(encryptedKey)
+    expect(electron.safeStorage.encryptString).toHaveBeenCalledWith(apiKey)
+    await expect(getApiKey()).resolves.toBe(apiKey)
+    expect(electron.safeStorage.decryptString).toHaveBeenCalledWith(encryptedKey)
+    await expect(hasApiKey()).resolves.toBe(true)
+
+    await clearApiKey()
+    await clearApiKey()
+    await expect(getApiKey()).resolves.toBeNull()
+  })
+
+  it('refuses to write an API key when encryption is unavailable', async () => {
+    electron.safeStorage.isEncryptionAvailable.mockReturnValue(false)
+
+    await expect(saveApiKey(apiKey)).rejects.toThrow(/encryption.*unavailable/i)
+    expect(electron.safeStorage.encryptString).not.toHaveBeenCalled()
+    await expect(readdir(userData)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('returns defaults for missing settings and strips extra fields before storing', async () => {
     await expect(loadSettings()).resolves.toMatchObject({
       defaultScope: 'files-only', exclusions: [...DEFAULT_EXCLUSIONS], ai: { allowRename: false }

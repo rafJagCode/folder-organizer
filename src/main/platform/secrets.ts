@@ -1,17 +1,59 @@
-import type { safeStorage } from 'electron'
+import { app, safeStorage } from 'electron'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { ApiKeySchema } from '@shared/schemas'
+import { readIfPresent, writeAtomically } from './user-data-files'
 
-export async function saveApiKey(apiKey: Parameters<typeof safeStorage.encryptString>[0]): Promise<void> {
-  throw new Error('Not implemented')
+function apiKeyPath(): string {
+  return join(app.getPath('userData'), 'api-key.enc')
 }
 
-export async function getApiKey(): Promise<ReturnType<typeof safeStorage.decryptString> | null> {
-  throw new Error('Not implemented')
+function requireEncryption(): void {
+  if (!safeStorage.isEncryptionAvailable() ||
+      (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) {
+    throw new Error('Secure API key encryption is unavailable')
+  }
+}
+
+let pendingWrite = Promise.resolve()
+
+function updateKey(write: () => Promise<void>): Promise<void> {
+  const result = pendingWrite.then(write)
+  pendingWrite = result.catch(() => {})
+  return result
+}
+
+export async function saveApiKey(apiKey: string): Promise<void> {
+  const key = ApiKeySchema.safeParse(apiKey)
+  if (!key.success) throw new Error('Invalid API key')
+  requireEncryption()
+  let encrypted: Buffer
+  try {
+    encrypted = safeStorage.encryptString(key.data)
+  } catch {
+    throw new Error('Could not encrypt the API key')
+  }
+  const path = apiKeyPath()
+  await updateKey(() => writeAtomically(path, encrypted))
+}
+
+export async function getApiKey(): Promise<string | null> {
+  await pendingWrite
+  const encrypted = await readIfPresent(apiKeyPath())
+  if (encrypted === null) return null
+  requireEncryption()
+  try {
+    return ApiKeySchema.parse(safeStorage.decryptString(encrypted))
+  } catch {
+    throw new Error('Could not decrypt the saved API key')
+  }
 }
 
 export async function hasApiKey(): Promise<boolean> {
-  throw new Error('Not implemented')
+  return (await getApiKey()) !== null
 }
 
 export async function clearApiKey(): Promise<void> {
-  throw new Error('Not implemented')
+  const path = apiKeyPath()
+  await updateKey(() => rm(path, { force: true }))
 }
