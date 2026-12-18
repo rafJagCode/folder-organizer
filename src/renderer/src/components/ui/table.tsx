@@ -1,12 +1,14 @@
 import type { ComponentProps } from 'react'
 import { cn } from 'cn'
 
-function Table({ className, 'aria-labelledby': labelledBy, ...props }: ComponentProps<'table'>) {
+function Table({ className, scrollable = true, 'aria-labelledby': labelledBy, ...props }: ComponentProps<'table'> & { scrollable?: boolean }) {
+  const table = <table data-slot="table" className={cn('w-full caption-bottom text-sm', className)} aria-labelledby={labelledBy} {...props} />
+  if (!scrollable) return table
+
   return (
     <div data-slot="table-container" className="relative w-full overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2"
       role="region" aria-labelledby={labelledBy} tabIndex={0}>
-      <table data-slot="table" className={cn('w-full caption-bottom text-sm', className)}
-        aria-labelledby={labelledBy} {...props} />
+      {table}
     </div>
   )
 }

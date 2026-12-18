@@ -97,31 +97,16 @@ export function OrganizationStrategyPanel({
           <div role="status" className="text-sm">
             {scanMessage && <p className="mt-4 border-t pt-3 text-muted-foreground">{scanMessage}</p>}
             {isGenerating && <p className="mt-4 border-t pt-3 text-muted-foreground">Generating a sample AI plan…</p>}
-            {planState.status === 'ready' && !scanMessage && <PlanSummary mode={planState.mode} plan={planState.plan} />}
+            {planState.status === 'ready' && !scanMessage && (
+              <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-3">
+                <CheckCircle2 className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>Sample {planState.mode === 'ai' ? 'AI' : 'rules'} plan ready.</span>
+                <a className="font-medium text-primary underline underline-offset-4" href="#plan-preview">Review plan</a>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
     </section>
-  )
-}
-
-function PlanSummary({ mode, plan }: { mode: 'rules' | 'ai'; plan: OrganizationPlan }) {
-  const moves = plan.operations.filter(({ action }) => action === 'move')
-  const unchanged = plan.operations.length - moves.length
-
-  return (
-    <div className="mt-4 flex items-start gap-2 border-t pt-3">
-      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-      <div className="min-w-0 space-y-1">
-        <p><span className="font-medium">Sample {mode === 'ai' ? 'AI' : 'rules'} plan ready.</span>{' '}
-          <span className="text-muted-foreground">{moves.length} to move, {unchanged} unchanged.</span>
-        </p>
-        {moves[0] && (
-          <p className="text-xs text-muted-foreground">
-            Example destination <code className="break-all text-foreground">{moves[0].targetRelativePath}</code>
-          </p>
-        )}
-      </div>
-    </div>
   )
 }

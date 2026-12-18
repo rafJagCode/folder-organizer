@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Archive, ChevronDown, FileImage, FileSpreadsheet, FileText, Folder, List, type LucideIcon } from 'lucide-react'
 import type { FileEntry } from '@shared/ipc'
+import { formatFileSize } from '@renderer/lib/format-file-size'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card } from './ui/card'
@@ -19,15 +20,6 @@ const fileIcons: Record<string, { icon: LucideIcon; color: string } | undefined>
 }
 const folderIcon = { icon: Folder, color: amberIconColor }
 const defaultFileIcon = { icon: FileText, color: 'bg-blue-500/15 text-blue-700 dark:text-blue-300' }
-const sizeUnits = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
-const sizeFormatter = new Intl.NumberFormat('en', { maximumFractionDigits: 1 })
-
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-
-  const unit = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), sizeUnits.length - 1)
-  return `${sizeFormatter.format(bytes / 1024 ** unit)} ${sizeUnits[unit]}`
-}
 
 function FileRow({ entry }: { entry: FileEntry }) {
   const extension = fileIcons[entry.ext]
@@ -49,7 +41,7 @@ function FileRow({ entry }: { entry: FileEntry }) {
         ) : '—'}
       </TableCell>
       <TableCell className="text-muted-foreground capitalize">{entry.type}</TableCell>
-      <TableCell className="text-right text-muted-foreground tabular-nums">{formatSize(entry.size)}</TableCell>
+      <TableCell className="text-right text-muted-foreground tabular-nums">{formatFileSize(entry.size)}</TableCell>
       <TableCell className="text-muted-foreground tabular-nums"><time dateTime={entry.modifiedAt}>{entry.modifiedAt}</time></TableCell>
       <TableCell className="pr-5 font-mono text-xs text-muted-foreground">{entry.relativePath}</TableCell>
     </TableRow>
