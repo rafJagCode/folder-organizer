@@ -10,7 +10,6 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
-import { Switch } from './ui/switch'
 
 interface SettingsFormProps {
   settings: AppSettings
@@ -166,11 +165,6 @@ function SettingsForm({ settings, models, hasSavedKey, onFetchModels, onKeyStatu
         <ScanScopeSelect id="default-scope" value={draft.defaultScope} describedBy="default-scope-description"
           onChange={(defaultScope) => setDraft((current) => ({ ...current, defaultScope }))} />
         <p id="default-scope-description" className="text-xs text-muted-foreground">Used when you select a different folder.</p>
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <Label htmlFor="preview-rename">Allow AI to rename files</Label>
-        <Switch id="preview-rename" checked={draft.ai.allowRename}
-          onCheckedChange={(allowRename) => updateAi({ allowRename })} />
       </div>
       <DialogFooter>
         <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
