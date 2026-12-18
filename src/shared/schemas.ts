@@ -1,0 +1,78 @@
+import { z } from 'zod'
+
+export const ScanScopeSchema = z.enum(['files-only', 'files-and-folders', 'recursive'])
+
+export const ScanOptionsSchema = z.object({
+  rootPath: z.string(),
+  scope: ScanScopeSchema,
+  exclusions: z.array(z.string())
+})
+
+export const FileEntrySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  ext: z.string(),
+  type: z.enum(['file', 'folder']),
+  size: z.number(),
+  modifiedAt: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  relativePath: z.string()
+})
+
+export const RuleStrategySchema = z.enum(['extension', 'date', 'size'])
+
+export const AiSettingsSchema = z.object({
+  preset: z.enum(['openrouter', 'lmstudio', 'custom']),
+  baseUrl: z.url({ protocol: /^https?$/ }),
+  model: z.string(),
+  allowRename: z.boolean()
+})
+
+export const AppSettingsSchema = z.object({
+  defaultScope: ScanScopeSchema,
+  exclusions: z.array(z.string()),
+  ai: AiSettingsSchema
+})
+
+export const OpenRouterModelSchema = z.object({
+  id: z.string(),
+  name: z.string()
+})
+
+export const AiPlanItemSchema = z.object({
+  id: z.string(),
+  targetFolder: z.string(),
+  newName: z.string().optional()
+})
+
+export const AiPlanResponseSchema = z.object({
+  items: z.array(AiPlanItemSchema)
+})
+
+export const PlannedOperationSchema = z.object({
+  id: z.string(),
+  sourceRelativePath: z.string(),
+  targetRelativePath: z.string(),
+  action: z.enum(['move', 'keep']),
+  reason: z.string().optional()
+})
+
+export const OrganizationPlanSchema = z.object({
+  rootPath: z.string(),
+  operations: z.array(PlannedOperationSchema)
+})
+
+export const ValidationResultSchema = z.object({
+  valid: z.boolean(),
+  errors: z.array(z.string()),
+  warnings: z.array(z.string()),
+  sanitizedPlan: OrganizationPlanSchema.nullable()
+})
+
+export const OperationManifestSchema = z.object({
+  id: z.string(),
+  createdAt: z.string(),
+  rootPath: z.string(),
+  moves: z.array(z.object({ from: z.string(), to: z.string() })),
+  createdDirs: z.array(z.string()),
+  status: z.enum(['applied', 'reverted'])
+})
