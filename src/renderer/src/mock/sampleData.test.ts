@@ -44,10 +44,10 @@ describe('renderer sample data', () => {
   })
 
   it.each([
-    ['extension', 'PDF/project-brief.pdf'],
-    ['date', '2026-12/project-brief.pdf'],
-    ['size', 'Small/project-brief.pdf']
-  ] as const)('uses the %s rule and covers all scanned items', (strategy, targetRelativePath) => {
+    ['extension', 'PDF/project-brief.pdf', 'By extension'],
+    ['date', '2026-12/project-brief.pdf', 'By modified month'],
+    ['size', 'Small/project-brief.pdf', 'By file size']
+  ] as const)('uses the %s rule and covers all scanned items', (strategy, targetRelativePath, reason) => {
     const entries = scanSampleFolder({ ...options, scope: 'recursive' })
     const plan = generateSampleRulesPlan(options.rootPath, entries, strategy)
 
@@ -57,7 +57,8 @@ describe('renderer sample data', () => {
       id: 'project-brief.pdf',
       sourceRelativePath: 'project-brief.pdf',
       targetRelativePath,
-      action: 'move'
+      action: 'move',
+      reason
     })
   })
 

@@ -102,18 +102,22 @@ const targetFolders: Record<string, string | undefined> = {
   '.docx': 'Documents'
 }
 
-function buildSamplePlan(rootPath: string, entries: FileEntry[], getFileTarget: (entry: FileEntry) => string): OrganizationPlan {
+function buildSamplePlan(
+  rootPath: string, entries: FileEntry[], reason: string, getFileTarget: (entry: FileEntry) => string
+): OrganizationPlan {
   return {
     rootPath,
     operations: entries.map((entry) => {
       const { id, relativePath, type } = entry
       const targetRelativePath = type === 'file' ? getFileTarget(entry) : relativePath
+      const isMove = targetRelativePath !== relativePath
 
       return {
         id,
         sourceRelativePath: relativePath,
         targetRelativePath,
-        action: targetRelativePath === relativePath ? 'keep' : 'move'
+        action: isMove ? 'move' : 'keep',
+        ...(isMove && { reason })
       }
     })
   }
@@ -131,16 +135,22 @@ const ruleFolders = {
   size: ({ size }) => sampleSizeFolder(size)
 } satisfies Record<RuleStrategy, (entry: FileEntry) => string>
 
+const ruleReasons = {
+  extension: 'By extension',
+  date: 'By modified month',
+  size: 'By file size'
+} satisfies Record<RuleStrategy, string>
+
 export function generateSampleRulesPlan(
   rootPath: string, entries: FileEntry[], strategy: RuleStrategy
 ): OrganizationPlan {
-  return buildSamplePlan(rootPath, entries, (entry) => `${ruleFolders[strategy](entry)}/${entry.name}`)
+  return buildSamplePlan(rootPath, entries, ruleReasons[strategy], (entry) => `${ruleFolders[strategy](entry)}/${entry.name}`)
 }
 
 export function generateSampleAiPlan(
   rootPath: string, entries: FileEntry[], allowRename: boolean
 ): OrganizationPlan {
-  return buildSamplePlan(rootPath, entries, ({ ext, name, relativePath }) => {
+  return buildSamplePlan(rootPath, entries, 'AI category', ({ ext, name, relativePath }) => {
     const folder = targetFolders[ext]
     if (!folder) return relativePath
 
