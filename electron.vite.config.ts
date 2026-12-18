@@ -25,7 +25,7 @@ export default defineConfig({
             attrs: {
               'http-equiv': 'Content-Security-Policy',
               // Radix inserts style elements for scrollbar handling.
-              content: "default-src 'self'; style-src-elem 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+              content: "default-src 'self'; connect-src 'none'; style-src-elem 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
             },
             injectTo: 'head-prepend'
           }
