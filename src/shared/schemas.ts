@@ -38,6 +38,10 @@ export const OpenRouterModelSchema = z.object({
   name: z.string()
 })
 
+export const OpenRouterModelsResponseSchema = z.object({
+  data: z.array(OpenRouterModelSchema)
+})
+
 export const AiPlanItemSchema = z.object({
   id: z.string(),
   targetFolder: z.string(),
