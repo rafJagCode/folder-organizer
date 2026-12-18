@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateOrganizationPlan } from '@core/plan-validator'
+import { sanitizeRelativePath, validateOrganizationPlan } from '@core/plan-validator'
 import type { FileEntry, PlannedOperation, ValidationResult } from '@shared/ipc'
 
 const rootPath = 'C:/Files'
@@ -24,6 +24,18 @@ function expectRejected(result: ValidationResult) {
   expect(result.sanitizedPlan).toBeNull()
 }
 
+describe('sanitizeRelativePath', () => {
+  it('normalizes redundant separators and current-directory segments', () => {
+    expect(sanitizeRelativePath('Documents//./2024-03\\notes.txt')).toBe('Documents/2024-03/notes.txt')
+  })
+
+  it.each(['.', '.. /outside', 'C:outside', 'Docs/NUL.txt', 'Docs/notes.txt\u0000'])(
+    'rejects unsafe path %j', path => {
+      expect(() => sanitizeRelativePath(path)).toThrow()
+    }
+  )
+})
+
 describe('validateOrganizationPlan', () => {
   it('rejects a plan that omits an input item ID', () => {
     expectRejected(validate([move]))
@@ -45,6 +57,20 @@ describe('validateOrganizationPlan', () => {
 
   it('rejects a substituted item ID even when operation count and paths match', () => {
     expectRejected(validate([{ ...move, id: 'unknown' }, keep]))
+  })
+
+  it('rejects a replacement source path for a known item ID', () => {
+    expectRejected(validate([{ ...move, sourceRelativePath: keep.sourceRelativePath }, keep], true))
+  })
+
+  it('rejects a keep operation with a different target path', () => {
+    expectRejected(validate([move, { ...keep, targetRelativePath: 'Images/photo.jpg' }]))
+  })
+
+  it('rejects a plan for a different root', () => {
+    expectRejected(validateOrganizationPlan(rootPath, entries, {
+      rootPath: 'C:/Files2', operations: [move, keep]
+    }, false))
   })
 
   it.each([
