@@ -18,8 +18,8 @@ function createWindow(): void {
 
   window.once('ready-to-show', () => window.show())
 
-  const rendererUrl = process.env.ELECTRON_RENDERER_URL
-  const page = !app.isPackaged && rendererUrl
+  const rendererUrl = import.meta.env.DEV && !app.isPackaged && process.env.ELECTRON_RENDERER_URL
+  const page = rendererUrl
     ? window.loadURL(rendererUrl)
     : window.loadFile(join(import.meta.dirname, '../renderer/index.html'))
 
