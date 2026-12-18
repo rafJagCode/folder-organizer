@@ -88,9 +88,11 @@ export const ValidationResultSchema = z.object({
   sanitizedPlan: OrganizationPlanSchema.nullable()
 })
 
+export const ManifestIdSchema = z.string().min(1)
+
 export const OperationManifestSchema = z.object({
-  id: z.string(),
-  createdAt: z.string(),
+  id: ManifestIdSchema,
+  createdAt: z.iso.datetime({ offset: true }),
   rootPath: z.string(),
   moves: z.array(z.object({ from: z.string(), to: z.string() })),
   createdDirs: z.array(z.string()),
