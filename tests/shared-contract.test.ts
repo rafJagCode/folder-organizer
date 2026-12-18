@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_EXCLUSIONS, IPC_CHANNELS } from '@shared/constants'
 import {
   AiPlanResponseSchema,
   AppSettingsSchema,
@@ -21,6 +22,15 @@ const plan = {
 }
 
 describe('shared contracts', () => {
+  it('defines the default exclusions and a unique IPC channel for each operation', () => {
+    expect(DEFAULT_EXCLUSIONS).toEqual([
+      'desktop.ini', 'thumbs.db', '.DS_Store', '.git', 'node_modules', '$RECYCLE.BIN', 'System Volume Information'
+    ])
+    const channels = Object.values(IPC_CHANNELS)
+    expect(channels).toHaveLength(14)
+    expect(new Set(channels).size).toBe(channels.length)
+  })
+
   it('accepts each scan scope and rule strategy', () => {
     for (const scope of ['files-only', 'files-and-folders', 'recursive']) {
       const options = { rootPath, scope, exclusions: ['desktop.ini'] }
