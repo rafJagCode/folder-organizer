@@ -17,13 +17,14 @@ export const scopeDescriptions = {
 interface ScanScopeSelectProps {
   id: string
   describedBy?: string
+  disabled?: boolean
   value: ScanScope
   onChange: (scope: ScanScope) => void
 }
 
-export function ScanScopeSelect({ id, describedBy, value, onChange }: ScanScopeSelectProps) {
+export function ScanScopeSelect({ id, describedBy, disabled, value, onChange }: ScanScopeSelectProps) {
   return (
-    <Select value={value} onValueChange={(next) => {
+    <Select value={value} disabled={disabled} onValueChange={(next) => {
       const scope = ScanScopeSchema.safeParse(next)
       if (scope.success) onChange(scope.data)
     }}>

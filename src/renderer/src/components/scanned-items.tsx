@@ -51,14 +51,15 @@ function FileRow({ entry }: { entry: FileEntry }) {
 interface ScannedItemsProps {
   entries: FileEntry[] | null
   hasPendingChanges: boolean
+  isScanning: boolean
 }
 
-export function ScannedItems({ entries, hasPendingChanges }: ScannedItemsProps) {
+export function ScannedItems({ entries, hasPendingChanges, isScanning }: ScannedItemsProps) {
   const [expanded, setExpanded] = useState(true)
   const count = entries?.length ?? 0
 
   return (
-    <section aria-labelledby="scanned-items-title" className="min-w-0">
+    <section aria-labelledby="scanned-items-title" aria-busy={isScanning} className="min-w-0">
       <Card className="gap-0 overflow-hidden py-0 shadow-xs">
         <div className="flex items-center justify-between gap-3 px-5 py-3.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -99,7 +100,7 @@ export function ScannedItems({ entries, hasPendingChanges }: ScannedItemsProps) 
             </Table>
           ) : (
             <p className="px-5 py-8 text-center text-sm text-muted-foreground">
-              {entries ? 'No items match the current scan options.' : 'Scan the selected folder to see its contents.'}
+              {isScanning ? 'Scanning…' : entries ? 'No items match the current scan options.' : 'Scan the selected folder to see its contents.'}
             </p>
           )}
         </div>

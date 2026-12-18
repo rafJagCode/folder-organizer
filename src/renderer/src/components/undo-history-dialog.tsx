@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, History, Undo2 } from 'lucide-react'
-import type { OperationManifest } from '@shared/ipc'
+import type { OrganizerState } from '@renderer/lib/organizer'
+import { ErrorAlert } from './error-alert'
 import { Alert, AlertTitle } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -13,57 +14,63 @@ function moveLabel(count: number) {
 }
 
 interface UndoHistoryDialogProps {
-  history: OperationManifest[]
-  onUndo: (id: string) => void
+  state: OrganizerState
+  onUndo: (id: string) => Promise<void>
 }
 
-export function UndoHistoryDialog({ history, onUndo }: UndoHistoryDialogProps) {
+export function UndoHistoryDialog({ state, onUndo }: UndoHistoryDialogProps) {
+  const { busy, history, historyError, undoError, undone } = state
+  const isUndoing = busy === 'undo'
   const [pendingId, setPendingId] = useState<string | null>(null)
-  const [feedback, setFeedback] = useState<OperationManifest | null>(null)
+  const [submitted, setSubmitted] = useState(false)
   const undoTrigger = useRef<HTMLButtonElement>(null)
   const feedbackRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (feedback) feedbackRef.current?.focus()
-  }, [feedback])
+    if (submitted && undone && !isUndoing) feedbackRef.current?.focus()
+  }, [submitted, undone, isUndoing])
 
   function cancelUndo() {
     setPendingId(null)
     undoTrigger.current?.focus()
   }
 
-  function confirmUndo(manifest: OperationManifest) {
-    onUndo(manifest.id)
+  async function confirmUndo(id: string) {
+    setSubmitted(true)
+    await onUndo(id)
     setPendingId(null)
-    setFeedback(manifest)
   }
 
   return (
     <Dialog onOpenChange={(open) => {
       if (open) return
       setPendingId(null)
-      setFeedback(null)
+      setSubmitted(false)
     }}>
       <DialogTrigger asChild>
         <Button type="button" variant="outline" className="bg-card">
           <History aria-hidden="true" className="text-muted-foreground" /> Undo History
-          <Badge variant="secondary" className="min-w-5 px-1.5 tabular-nums" aria-hidden="true">{history.length}</Badge>
+          {history && <Badge variant="secondary" className="min-w-5 px-1.5 tabular-nums" aria-hidden="true">{history.length}</Badge>}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Undo History</DialogTitle>
-          <DialogDescription>Review and revert past organization runs for the sample folders.</DialogDescription>
+          <DialogDescription>Review and revert past organization runs.</DialogDescription>
         </DialogHeader>
-        {feedback && (
+        {historyError && <ErrorAlert error={historyError} />}
+        {submitted && undoError && <ErrorAlert error={undoError} />}
+        {isUndoing && <p role="status" className="text-sm text-muted-foreground">Undoing changes…</p>}
+        {submitted && undone && !isUndoing && (
           <Alert role="status" tabIndex={-1} ref={feedbackRef} className="border-primary/20 bg-accent text-accent-foreground">
             <CheckCircle2 aria-hidden="true" />
-            <AlertTitle>Run reverted. {moveLabel(feedback.moves.length)} undone.</AlertTitle>
+            <AlertTitle>Run reverted. {moveLabel(undone.moves.length)} undone.</AlertTitle>
           </Alert>
         )}
-        {history.length === 0 ? (
+        {busy === 'loading' && !history && <p role="status" className="text-sm text-muted-foreground">Loading undo history…</p>}
+        {history?.length === 0 ? (
           <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">No organization history yet.</p>
-        ) : (
+        ) : history && (
           <ul className="space-y-2.5">
             {history.map((manifest) => {
               const { id, createdAt, rootPath, status, moves } = manifest
@@ -86,10 +93,10 @@ export function UndoHistoryDialog({ history, onUndo }: UndoHistoryDialogProps) {
                       </ul>
                     </details>
                     {status === 'applied' && (
-                      <Button type="button" size="sm" variant="outline" aria-expanded={isPending}
+                      <Button type="button" size="sm" variant="outline" aria-expanded={isPending} disabled={Boolean(busy)}
                         onClick={(event) => {
                           undoTrigger.current = event.currentTarget
-                          setFeedback(null)
+                          setSubmitted(false)
                           setPendingId(isPending ? null : id)
                         }}>
                         <Undo2 aria-hidden="true" /> Undo
@@ -98,10 +105,12 @@ export function UndoHistoryDialog({ history, onUndo }: UndoHistoryDialogProps) {
                   </div>
                   {isPending && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/50 p-3">
-                      <p className="text-sm">Undo {moveLabel(moves.length)} from this sample run?</p>
+                      <p className="text-sm">Undo {moveLabel(moves.length)} from this run?</p>
                       <div className="ml-auto flex flex-wrap gap-2">
-                        <Button type="button" size="sm" variant="outline" autoFocus onClick={cancelUndo}>Cancel</Button>
-                        <Button type="button" size="sm" onClick={() => confirmUndo(manifest)}>Confirm Undo</Button>
+                        <Button type="button" size="sm" variant="outline" autoFocus disabled={isUndoing} onClick={cancelUndo}>Cancel</Button>
+                        <Button type="button" size="sm" disabled={Boolean(busy)} onClick={() => confirmUndo(id)}>
+                          {isUndoing ? 'Undoing…' : 'Confirm Undo'}
+                        </Button>
                       </div>
                     </div>
                   )}

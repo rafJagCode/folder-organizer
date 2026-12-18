@@ -7,17 +7,18 @@ import { Label } from './ui/label'
 
 interface ExclusionsEditorProps {
   exclusions: string[]
+  disabled: boolean
   onChange: (exclusions: string[]) => void
 }
 
-export function ExclusionsEditor({ exclusions, onChange }: ExclusionsEditorProps) {
+export function ExclusionsEditor({ exclusions, disabled, onChange }: ExclusionsEditorProps) {
   const [customExclusion, setCustomExclusion] = useState('')
   const [duplicate, setDuplicate] = useState(false)
 
   function addExclusion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const name = customExclusion.trim()
-    if (!name) return
+    if (disabled || !name) return
 
     if (exclusions.some((exclusion) => exclusion.toLowerCase() === name.toLowerCase())) {
       setDuplicate(true)
@@ -42,6 +43,7 @@ export function ExclusionsEditor({ exclusions, onChange }: ExclusionsEditorProps
                   type="button"
                   variant="ghost"
                   size="icon-xs"
+                  disabled={disabled}
                   className="size-6 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                   aria-label={`Remove ${exclusion}`}
                   onClick={() => {
@@ -59,6 +61,7 @@ export function ExclusionsEditor({ exclusions, onChange }: ExclusionsEditorProps
       <form className="flex gap-2" onSubmit={addExclusion}>
         <Input
           id="custom-exclusion"
+          disabled={disabled}
           value={customExclusion}
           onChange={(event) => {
             setCustomExclusion(event.target.value)
@@ -69,7 +72,7 @@ export function ExclusionsEditor({ exclusions, onChange }: ExclusionsEditorProps
           placeholder="Add a name or pattern, e.g. *.tmp"
           className="bg-card"
         />
-        <Button type="submit" variant="outline" className="bg-card" disabled={!customExclusion.trim()}>
+        <Button type="submit" variant="outline" className="bg-card" disabled={disabled || !customExclusion.trim()}>
           <Plus aria-hidden="true" /> Add
         </Button>
       </form>

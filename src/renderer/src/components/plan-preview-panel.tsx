@@ -1,7 +1,8 @@
-import { ArrowRight, CheckCircle2, CircleAlert, FileCheck2, FileText, Folder, FolderInput, RotateCcw, TriangleAlert } from 'lucide-react'
-import type { FileEntry, OrganizationPlan, PlannedOperation, ValidationResult } from '@shared/ipc'
+import { ArrowRight, CheckCircle2, CircleAlert, FileCheck2, FileText, Folder, FolderInput, LoaderCircle, RotateCcw, TriangleAlert } from 'lucide-react'
+import type { FileEntry, PlannedOperation, ValidationResult } from '@shared/ipc'
 import { formatFileSize } from '@renderer/lib/format-file-size'
-import type { PlanReview } from '@renderer/mock/planPreview'
+import { movingOperations, type BusyAction, type PlanDraft } from '@renderer/lib/organizer'
+import { ErrorAlert } from './error-alert'
 import { Alert, AlertDescription, AlertTitle } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -13,10 +14,9 @@ import { Switch } from './ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 
 interface PlanPreviewPanelProps {
-  plan: OrganizationPlan
+  plan: PlanDraft
   entries: FileEntry[]
-  review: PlanReview
-  hasEdits: boolean
+  busy: BusyAction | null
   onEditOperation: (operation: PlannedOperation) => void
   onReset: () => void
   onApply: () => void
@@ -52,11 +52,18 @@ function PlanValidation({ validation, itemCount }: { validation: ValidationResul
   )
 }
 
-function PlanSummary({ review }: { review: PlanReview }) {
+interface PlanSummaryProps {
+  movesFolders: boolean
+  moveCount: number
+  keepCount: number
+  destinationCount: number
+}
+
+function PlanSummary({ movesFolders, moveCount, keepCount, destinationCount }: PlanSummaryProps) {
   const stats = [
-    { label: review.movesFolders ? 'Items to move' : 'Files to move', count: review.moveCount, icon: FolderInput },
-    { label: 'Kept unchanged', count: review.keepCount, icon: FileCheck2 },
-    { label: 'Destination folders', count: review.destinationCount, icon: Folder }
+    { label: movesFolders ? 'Items to move' : 'Files to move', count: moveCount, icon: FolderInput },
+    { label: 'Kept unchanged', count: keepCount, icon: FileCheck2 },
+    { label: 'Destination folders', count: destinationCount, icon: Folder }
   ]
 
   return (
@@ -79,12 +86,12 @@ function PlanSummary({ review }: { review: PlanReview }) {
 interface PlanRowProps {
   operation: PlannedOperation
   entry: FileEntry | undefined
-  isInvalid: boolean
+  disabled: boolean
   showReason: boolean
   onEdit: (operation: PlannedOperation) => void
 }
 
-function PlanRow({ operation, entry, isInvalid, showReason, onEdit }: PlanRowProps) {
+function PlanRow({ operation, entry, disabled, showReason, onEdit }: PlanRowProps) {
   const { sourceRelativePath, targetRelativePath, action, reason } = operation
   const isMove = action === 'move'
   const SourceIcon = entry?.type === 'folder' ? Folder : FileText
@@ -105,15 +112,14 @@ function PlanRow({ operation, entry, isInvalid, showReason, onEdit }: PlanRowPro
         </div>
       </TableCell>
       <TableCell>
-        <Input type="text" spellCheck={false} autoComplete="off" disabled={!isMove}
-          aria-label={`Destination for ${sourceRelativePath}`} aria-invalid={isInvalid || undefined}
-          aria-describedby={isInvalid ? 'plan-validation-errors' : undefined}
+        <Input type="text" spellCheck={false} autoComplete="off" disabled={!isMove || disabled}
+          aria-label={`Destination for ${sourceRelativePath}`}
           className="h-8 bg-card font-mono text-xs md:text-xs" value={isMove ? targetRelativePath : sourceRelativePath}
           onChange={(event) => onEdit({ ...operation, targetRelativePath: event.target.value })} />
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-2">
-          <Switch size="sm" checked={isMove} aria-label={`Move ${sourceRelativePath}`}
+          <Switch size="sm" checked={isMove} disabled={disabled} aria-label={`Move ${sourceRelativePath}`}
             onCheckedChange={(checked) => onEdit({ ...operation, action: checked ? 'move' : 'keep' })} />
           <span aria-hidden="true" className={isMove ? 'text-xs font-medium text-accent-foreground' : 'text-xs text-muted-foreground'}>
             {isMove ? 'Move' : 'Keep'}
@@ -129,12 +135,26 @@ function PlanRow({ operation, entry, isInvalid, showReason, onEdit }: PlanRowPro
   )
 }
 
-export function PlanPreviewPanel({ plan, entries, review, hasEdits, onEditOperation, onReset, onApply }: PlanPreviewPanelProps) {
+export function PlanPreviewPanel({
+  plan: { draft, original, review }, entries, busy, onEditOperation, onReset, onApply
+}: PlanPreviewPanelProps) {
   const entriesById = new Map(entries.map((entry) => [entry.id, entry]))
-  const showReason = plan.operations.some(({ reason }) => Boolean(reason))
-  const { valid } = review.validation
-  const unit = review.movesFolders ? 'item' : 'file'
-  const moveLabel = `${review.moveCount} ${unit}${review.moveCount === 1 ? '' : 's'}`
+  const showReason = draft.operations.some(({ reason }) => Boolean(reason))
+  const validation = review.status === 'checked' ? review.result : null
+  const validatedPlan = validation?.valid ? validation.sanitizedPlan : null
+  const moves = movingOperations(validatedPlan ?? draft)
+  const movesFolders = moves.some(({ id }) => entriesById.get(id)?.type === 'folder')
+  const destinations = new Set(moves.map(({ targetRelativePath }) => {
+    const path = targetRelativePath.replaceAll('\\', '/')
+    return path.slice(0, Math.max(0, path.lastIndexOf('/'))).toLowerCase()
+  }))
+  const hasEdits = draft !== original && draft.operations.some((operation, index) => {
+    const prior = original.operations[index]
+    return prior.action !== operation.action || prior.targetRelativePath !== operation.targetRelativePath
+  })
+  const unit = movesFolders ? 'item' : 'file'
+  const moveLabel = `${moves.length} ${unit}${moves.length === 1 ? '' : 's'}`
+  const canApply = !busy && Boolean(validatedPlan) && moves.length > 0
 
   return (
     <section id="plan-preview" aria-labelledby="plan-preview-title" className="min-w-0 scroll-mt-4">
@@ -144,8 +164,16 @@ export function PlanPreviewPanel({ plan, entries, review, hasEdits, onEditOperat
           <p className="text-sm text-muted-foreground">Edit destination paths or switch a row to Keep to leave it in place.</p>
         </CardHeader>
         <CardContent className="grid gap-4 px-5 sm:px-6">
-          <PlanValidation validation={review.validation} itemCount={entries.length} />
-          <PlanSummary review={review} />
+          {review.status === 'pending' && (
+            <Alert role="status" aria-busy="true">
+              <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+              <AlertTitle>Validating the plan…</AlertTitle>
+            </Alert>
+          )}
+          {review.status === 'failed' && <ErrorAlert error={review.error} />}
+          {validation && <PlanValidation validation={validation} itemCount={entries.length} />}
+          <PlanSummary movesFolders={movesFolders} moveCount={moves.length}
+            keepCount={draft.operations.length - moves.length} destinationCount={destinations.size} />
           <ScrollArea horizontal className="rounded-lg border [&_[data-slot=scroll-area-viewport]]:max-h-[24rem]">
             <Table aria-labelledby="plan-preview-title" scrollable className="min-w-[39rem] table-fixed">
               <TableHeader className="sticky top-0 z-10 bg-secondary text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
@@ -159,9 +187,9 @@ export function PlanPreviewPanel({ plan, entries, review, hasEdits, onEditOperat
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {plan.operations.map((operation, index) => (
+                {draft.operations.map((operation, index) => (
                   <PlanRow key={`${operation.id}-${index}`} operation={operation} entry={entriesById.get(operation.id)}
-                    isInvalid={review.invalidTargetIds.has(operation.id)} showReason={showReason} onEdit={onEditOperation} />
+                    disabled={Boolean(busy)} showReason={showReason} onEdit={onEditOperation} />
                 ))}
               </TableBody>
             </Table>
@@ -169,27 +197,27 @@ export function PlanPreviewPanel({ plan, entries, review, hasEdits, onEditOperat
         </CardContent>
         <CardFooter className="flex-wrap justify-between gap-3 rounded-b-xl border-t bg-muted/25 px-5 py-3.5 sm:px-6 [&.border-t]:pt-3.5">
           <span className="text-xs text-muted-foreground">
-            {valid && (review.moveCount > 0 ? `${moveLabel} ready to move` : 'No moves selected')}
+            {validatedPlan && (moves.length > 0 ? `${moveLabel} ready to move` : 'No moves selected')}
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" disabled={!hasEdits} onClick={onReset} className="bg-card">
+            <Button type="button" variant="outline" disabled={Boolean(busy) || !hasEdits} onClick={onReset} className="bg-card">
               <RotateCcw aria-hidden="true" /> Reset Changes
             </Button>
             <Dialog>
               <DialogTrigger asChild>
-                <Button type="button" disabled={!valid || review.moveCount === 0}>
-                  Apply Changes <ArrowRight aria-hidden="true" />
+                <Button type="button" disabled={!canApply} aria-busy={busy === 'apply'}>
+                  {busy === 'apply' ? 'Applying Changes…' : 'Apply Changes'} <ArrowRight aria-hidden="true" />
                 </Button>
               </DialogTrigger>
               <DialogContent className="bg-card">
                 <DialogHeader>
                   <DialogTitle>Apply Changes?</DialogTitle>
-                  <DialogDescription>Move {moveLabel} in this sample run. You can revert the run from Undo History.</DialogDescription>
+                  <DialogDescription>Move {moveLabel} in the selected folder. You can revert the run from Undo History.</DialogDescription>
                 </DialogHeader>
-                <p className="rounded-md border bg-muted/40 p-3 font-mono text-xs [overflow-wrap:anywhere]">{plan.rootPath}</p>
+                <p className="rounded-md border bg-muted/40 p-3 font-mono text-xs [overflow-wrap:anywhere]">{draft.rootPath}</p>
                 <DialogFooter>
                   <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                  <DialogClose asChild><Button type="button" onClick={onApply}>Confirm Apply</Button></DialogClose>
+                  <DialogClose asChild><Button type="button" disabled={!canApply} onClick={onApply}>Confirm Apply</Button></DialogClose>
                 </DialogFooter>
               </DialogContent>
             </Dialog>
