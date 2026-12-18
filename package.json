@@ -44,7 +44,16 @@
   "build": {
     "appId": "com.folderorganizer.app",
     "productName": "Folder Organizer",
-    "files": ["out/**/*"],
+    "files": [
+      "out/main/**/*.{js,mjs,cjs}",
+      "out/preload/**/*.{js,mjs,cjs}",
+      "out/renderer/index.html",
+      "out/renderer/assets/**/*",
+      "out/{main,renderer}/.vite/license.md",
+      "!**/node_modules/**",
+      "!**/*.{map,pem,key,pfx,p12}",
+      "!**/.env*"
+    ],
     "win": {
       "target": "nsis"
     }

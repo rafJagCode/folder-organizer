@@ -3,7 +3,13 @@ import { defineConfig } from 'electron-vite'
 import { aliases } from './vite.aliases.ts'
 
 export default defineConfig({
-  main: { resolve: { alias: aliases } },
+  main: {
+    resolve: { alias: aliases },
+    build: {
+      externalizeDeps: false,
+      license: true
+    }
+  },
   preload: {
     resolve: { alias: aliases },
     build: {
@@ -14,6 +20,8 @@ export default defineConfig({
   },
   renderer: {
     resolve: { alias: aliases },
+    publicDir: false,
+    build: { license: true },
     plugins: [
       react(),
       {
