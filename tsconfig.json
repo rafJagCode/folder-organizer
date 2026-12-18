@@ -17,5 +17,5 @@
       "@renderer/*": ["./src/renderer/src/*"]
     }
   },
-  "include": ["*.ts", "src"]
+  "include": ["*.ts", "src", "tests"]
 }
