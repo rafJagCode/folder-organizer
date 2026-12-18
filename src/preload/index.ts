@@ -11,7 +11,7 @@ const api: IpcApi = {
     ipcRenderer.invoke(IPC_CHANNELS.generateRulesPlan, rootPath, entries, strategy),
   generateAiPlan: (rootPath, entries, settings) =>
     ipcRenderer.invoke(IPC_CHANNELS.generateAiPlan, rootPath, entries, settings),
-  fetchOpenRouterModels: () => ipcRenderer.invoke(IPC_CHANNELS.fetchOpenRouterModels),
+  fetchOpenRouterModels: (...args) => ipcRenderer.invoke(IPC_CHANNELS.fetchOpenRouterModels, ...args),
   validatePlan: (plan) => ipcRenderer.invoke(IPC_CHANNELS.validatePlan, plan),
   executePlan: (plan) => ipcRenderer.invoke(IPC_CHANNELS.executePlan, plan),
   undoPlan: (manifestId) => ipcRenderer.invoke(IPC_CHANNELS.undoPlan, manifestId),

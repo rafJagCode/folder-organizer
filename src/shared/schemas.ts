@@ -110,7 +110,7 @@ export const IpcArgumentSchemas = {
   scanDirectory: z.tuple([ScanOptionsSchema]),
   generateRulesPlan: z.tuple([planRootPath, fileEntries, RuleStrategySchema]),
   generateAiPlan: z.tuple([planRootPath, fileEntries, AiSettingsSchema]),
-  fetchOpenRouterModels: noArguments,
+  fetchOpenRouterModels: z.tuple([AiSettingsSchema.shape.baseUrl.optional()]),
   validatePlan: z.tuple([OrganizationPlanSchema]),
   executePlan: z.tuple([OrganizationPlanSchema]),
   undoPlan: z.tuple([ManifestIdSchema]),

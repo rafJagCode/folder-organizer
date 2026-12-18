@@ -87,7 +87,7 @@ export function registerIpcHandlers(): void {
         throw new Error('AI plan generation failed')
       }
     },
-    fetchOpenRouterModels: () => fetchOpenRouterModels(),
+    fetchOpenRouterModels,
     async validatePlan(plan) {
       return validate(plan)
     },

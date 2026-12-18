@@ -192,6 +192,22 @@ describe('Electron IPC bridge', () => {
     await expect(api.getUndoHistory()).resolves.toEqual([reverted])
   })
 
+  it('fetches structured models from the supplied URL and preserves the default', async () => {
+    const api = await exposeApi()
+    const model = { id: 'test-model', name: 'Test Model' }
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => Response.json({ data: [model] }))
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(api.fetchOpenRouterModels('https://models.example/v1/')).resolves.toEqual([model])
+    await expect(api.fetchOpenRouterModels()).resolves.toEqual([model])
+    await expect(electron.ipcRenderer.invoke(IPC_CHANNELS.fetchOpenRouterModels, 'file:///models'))
+      .rejects.toThrow(/invalid.*arguments/i)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://models.example/v1/models?supported_parameters=structured_outputs',
+      'https://openrouter.ai/api/v1/models?supported_parameters=structured_outputs'
+    ])
+  })
+
   it('uses the key from safeStorage in the AI request and keeps it out of IPC results', async () => {
     const api = await exposeApi()
     await writeFile(join(rootPath, 'draft.txt'), 'original')

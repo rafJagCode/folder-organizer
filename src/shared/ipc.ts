@@ -34,7 +34,7 @@ export interface IpcApi {
   scanDirectory(options: ScanOptions): Promise<FileEntry[]>
   generateRulesPlan(rootPath: string, entries: FileEntry[], strategy: RuleStrategy): Promise<OrganizationPlan>
   generateAiPlan(rootPath: string, entries: FileEntry[], settings: AiSettings): Promise<OrganizationPlan>
-  fetchOpenRouterModels(): Promise<OpenRouterModel[]>
+  fetchOpenRouterModels(baseUrl?: string): Promise<OpenRouterModel[]>
   validatePlan(plan: OrganizationPlan): Promise<ValidationResult>
   executePlan(plan: OrganizationPlan): Promise<OperationManifest>
   undoPlan(manifestId: string): Promise<OperationManifest>
