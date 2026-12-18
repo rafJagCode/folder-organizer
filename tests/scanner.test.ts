@@ -147,4 +147,16 @@ describe('scanDirectory', () => {
   it('returns an empty list for an empty root', async () => {
     await expect(scanDirectory({ rootPath, scope: 'recursive', exclusions: [] })).resolves.toEqual([])
   })
+
+  it('matches exact names and single-character wildcards case-insensitively', async () => {
+    await Promise.all(['SKIP.TXT', 'draft[1].TMP', 'draft[12].tmp', 'draft_1_.tmp'].map(name =>
+      writeFile(join(rootPath, name), '')
+    ))
+
+    const entries = await scanDirectory({
+      rootPath, scope: 'files-only', exclusions: ['skip.txt', 'DRAFT[?].tmp']
+    })
+
+    expect(entries.map(relativePath).sort()).toEqual(['draft[12].tmp', 'draft_1_.tmp'])
+  })
 })
