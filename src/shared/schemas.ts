@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { IpcApi } from './ipc'
 
 export const ScanScopeSchema = z.enum(['files-only', 'files-and-folders', 'recursive'])
 
@@ -99,3 +100,24 @@ export const OperationManifestSchema = z.object({
   createdDirs: z.array(z.string()),
   status: z.enum(['applied', 'reverted'])
 })
+
+const noArguments = z.tuple([])
+const planRootPath = z.string().min(1)
+const fileEntries = z.array(FileEntrySchema)
+
+export const IpcArgumentSchemas = {
+  selectFolder: noArguments,
+  scanDirectory: z.tuple([ScanOptionsSchema]),
+  generateRulesPlan: z.tuple([planRootPath, fileEntries, RuleStrategySchema]),
+  generateAiPlan: z.tuple([planRootPath, fileEntries, AiSettingsSchema]),
+  fetchOpenRouterModels: noArguments,
+  validatePlan: z.tuple([OrganizationPlanSchema]),
+  executePlan: z.tuple([OrganizationPlanSchema]),
+  undoPlan: z.tuple([ManifestIdSchema]),
+  getUndoHistory: noArguments,
+  getSettings: noArguments,
+  saveSettings: z.tuple([AppSettingsSchema]),
+  setApiKey: z.tuple([ApiKeySchema]),
+  hasApiKey: noArguments,
+  clearApiKey: noArguments
+} satisfies { [Method in keyof IpcApi]: z.ZodType<Parameters<IpcApi[Method]>> }

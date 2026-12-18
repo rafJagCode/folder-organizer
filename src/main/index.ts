@@ -1,5 +1,6 @@
 import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import { registerIpcHandlers } from './platform/ipc-handlers'
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -33,6 +34,7 @@ void app.whenReady().then(() => {
     app.setAppUserModelId('com.folderorganizer.app')
   }
 
+  registerIpcHandlers()
   createWindow()
 
   app.on('activate', () => {
