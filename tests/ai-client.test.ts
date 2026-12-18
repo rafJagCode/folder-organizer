@@ -104,7 +104,7 @@ describe('generateAiPlan', () => {
   it('sends an authenticated strict JSON-schema request and maps reordered items by ID', async () => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValueOnce(chatResponse(JSON.stringify({
       items: [
-        { id: 'readme', targetFolder: '' },
+        { id: 'readme', targetFolder: '', newName: null },
         { id: 'archive', targetFolder: 'Documents/Old', newName: 'archived-notes.txt' },
         { id: 'current', targetFolder: 'Documents' }
       ]
@@ -177,6 +177,18 @@ describe('generateAiPlan', () => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('Rate limited', { status: 429 }))
 
     await expect(generateAiPlan({ rootPath, entries, settings, fetchFn })).rejects.toThrow(/\b429\b/)
+  })
+
+  it.each([
+    { ids: [], error: /missing operation.*current/i },
+    { ids: ['current', 'current'], error: /duplicate operation ID/i },
+    { ids: ['unknown'], error: /unknown operation ID/i }
+  ])('requires exactly one result per input ID ($ids)', async ({ ids, error }) => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValueOnce(chatResponse(JSON.stringify({
+      items: ids.map(id => ({ id, targetFolder: 'Documents' }))
+    })))
+
+    await expect(generateAiPlan({ rootPath, entries: [entries[0]], settings, fetchFn })).rejects.toThrow(error)
   })
 
   it.each([

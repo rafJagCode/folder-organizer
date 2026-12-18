@@ -42,6 +42,12 @@ export const OpenRouterModelsResponseSchema = z.object({
   data: z.array(OpenRouterModelSchema)
 })
 
+export const ChatCompletionsResponseSchema = z.object({
+  choices: z.tuple([z.object({
+    message: z.object({ content: z.string() })
+  })]).rest(z.unknown())
+})
+
 export const AiPlanItemSchema = z.object({
   id: z.string(),
   targetFolder: z.string(),
@@ -50,6 +56,16 @@ export const AiPlanItemSchema = z.object({
 
 export const AiPlanResponseSchema = z.object({
   items: z.array(AiPlanItemSchema)
+})
+
+const aiMoveItemSchema = AiPlanItemSchema.omit({ newName: true }).strict()
+
+export const AiMoveResponseSchema = z.strictObject({
+  items: z.array(aiMoveItemSchema)
+})
+
+export const AiRenameResponseSchema = z.strictObject({
+  items: z.array(aiMoveItemSchema.extend({ newName: z.string().nullish() }))
 })
 
 export const PlannedOperationSchema = z.object({
