@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import type { AppSettings, FileEntry, ScanOptions } from '@shared/ipc'
+import { useRef, useState } from 'react'
+import type { AppSettings, FileEntry, OpenRouterModel, ScanOptions } from '@shared/ipc'
 import { AppHeader } from '@renderer/components/app-header'
 import { ScannedItems } from '@renderer/components/scanned-items'
+import { SettingsDialog } from '@renderer/components/settings-dialog'
 import { SourceScanPanel } from '@renderer/components/source-scan-panel'
 import { Badge } from '@renderer/components/ui/badge'
 import { SAMPLE_FOLDERS, SAMPLE_HISTORY, SAMPLE_MODELS, SAMPLE_SETTINGS, scanSampleFolder } from '@renderer/mock/sampleData'
@@ -19,6 +20,10 @@ interface ScanResult {
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(SAMPLE_SETTINGS)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [hasSavedKey, setHasSavedKey] = useState(false)
+  const [models, setModels] = useState<OpenRouterModel[]>([])
+  const settingsTrigger = useRef<HTMLButtonElement>(null)
   const [options, setOptions] = useState(initialOptions)
   const [result, setResult] = useState<ScanResult | null>(() => ({
     options: initialOptions,
@@ -32,6 +37,16 @@ export default function App() {
     setResult(null)
   }
 
+  function openSettings(trigger: HTMLButtonElement) {
+    settingsTrigger.current = trigger
+    setSettingsOpen(true)
+  }
+
+  function saveSettings(next: AppSettings) {
+    setSettings(next)
+    setSettingsOpen(false)
+  }
+
   const hasPendingChanges = result !== null && (
     result.options.scope !== options.scope ||
     result.options.exclusions.length !== options.exclusions.length ||
@@ -40,7 +55,7 @@ export default function App() {
 
   return (
     <>
-      <AppHeader history={SAMPLE_HISTORY} models={SAMPLE_MODELS} settings={settings} onSaveSettings={setSettings} />
+      <AppHeader history={SAMPLE_HISTORY} onOpenSettings={openSettings} />
       <main className="mx-auto max-w-6xl px-4 pt-7 pb-10 sm:px-8 sm:pt-8">
         <section aria-labelledby="source-scan-title" className="grid gap-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -63,6 +78,12 @@ export default function App() {
           <ScannedItems entries={result?.entries ?? null} hasPendingChanges={hasPendingChanges} />
         </section>
       </main>
+      <SettingsDialog open={settingsOpen} settings={settings} models={models} hasSavedKey={hasSavedKey}
+        onOpenChange={setSettingsOpen} onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          settingsTrigger.current?.focus()
+        }}
+        onFetchModels={() => setModels(SAMPLE_MODELS)} onKeyStatusChange={setHasSavedKey} onSave={saveSettings} />
     </>
   )
 }

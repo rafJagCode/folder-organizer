@@ -1,20 +1,17 @@
-import { FolderOpen, History } from 'lucide-react'
-import type { AppSettings, OpenRouterModel, OperationManifest } from '@shared/ipc'
-import { SettingsDialog } from './settings-dialog'
+import { FolderOpen, History, Settings } from 'lucide-react'
+import type { OperationManifest } from '@shared/ipc'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog'
 
 interface AppHeaderProps {
   history: OperationManifest[]
-  models: OpenRouterModel[]
-  settings: AppSettings
-  onSaveSettings: (settings: AppSettings) => void
+  onOpenSettings: (trigger: HTMLButtonElement) => void
 }
 
 const historyDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' })
 
-export function AppHeader({ history, models, settings, onSaveSettings }: AppHeaderProps) {
+export function AppHeader({ history, onOpenSettings }: AppHeaderProps) {
   return (
     <header className="border-b bg-card">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-8">
@@ -67,7 +64,10 @@ export function AppHeader({ history, models, settings, onSaveSettings }: AppHead
               )}
             </DialogContent>
           </Dialog>
-          <SettingsDialog settings={settings} models={models} onSave={onSaveSettings} />
+          <Button type="button" variant="outline" aria-haspopup="dialog" className="bg-card"
+            onClick={(event) => onOpenSettings(event.currentTarget)}>
+            <Settings aria-hidden="true" className="text-muted-foreground" /> Settings
+          </Button>
         </div>
       </div>
     </header>
