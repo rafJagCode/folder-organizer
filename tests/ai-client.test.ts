@@ -98,6 +98,14 @@ describe('fetchOpenRouterModels', () => {
 
     await expect(fetchOpenRouterModels()).rejects.toThrow(/\b503\b/)
   })
+
+  it('rejects catalog entries without a selectable model ID', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+      data: [{ id: '', name: 'Invalid model' }]
+    })))
+
+    await expect(fetchOpenRouterModels()).rejects.toThrow('Invalid OpenRouter models response')
+  })
 })
 
 describe('generateAiPlan', () => {

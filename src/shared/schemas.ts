@@ -35,7 +35,7 @@ export const AppSettingsSchema = z.object({
 })
 
 export const OpenRouterModelSchema = z.object({
-  id: z.string(),
+  id: z.string().min(1),
   name: z.string()
 })
 
