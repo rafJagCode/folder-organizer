@@ -9,7 +9,7 @@ import { SettingsDialog } from '@renderer/components/settings-dialog'
 import { SourceScanPanel } from '@renderer/components/source-scan-panel'
 import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
 import { Badge } from '@renderer/components/ui/badge'
-import { createSampleManifest, reviewSamplePlan } from '@renderer/mock/planPreview'
+import { createSampleManifest, revertSampleManifest, reviewSamplePlan } from '@renderer/mock/planPreview'
 import {
   SAMPLE_FOLDERS, SAMPLE_HISTORY, SAMPLE_MODELS, SAMPLE_SETTINGS,
   generateSampleAiPlan, generateSampleRulesPlan, scanSampleFolder
@@ -162,7 +162,8 @@ export default function App() {
 
   return (
     <>
-      <AppHeader history={history} onOpenSettings={openSettings} />
+      <AppHeader history={history} onUndo={(id) => setHistory((current) => revertSampleManifest(current, id))}
+        onOpenSettings={openSettings} />
       <main className="mx-auto grid max-w-6xl gap-5 px-4 pt-7 pb-10 sm:px-8 sm:pt-8">
         <section aria-labelledby="source-scan-title" className="grid gap-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -194,10 +195,12 @@ export default function App() {
         {lastApplied && (
           <Alert role="status" tabIndex={-1} ref={appliedFeedback} className="border-primary/20 bg-accent text-accent-foreground">
             <CheckCircle2 aria-hidden="true" />
-            <AlertTitle>Sample plan applied</AlertTitle>
-            <AlertDescription>
-              {lastApplied.moves.length} {lastApplied.moves.length === 1 ? 'move recorded' : 'moves recorded'} in Undo History.
-            </AlertDescription>
+            <AlertTitle>{lastApplied.status === 'applied' ? 'Sample plan applied' : 'Sample plan reverted'}</AlertTitle>
+            {lastApplied.status === 'applied' && (
+              <AlertDescription>
+                {lastApplied.moves.length} {lastApplied.moves.length === 1 ? 'move recorded' : 'moves recorded'} in Undo History.
+              </AlertDescription>
+            )}
           </Alert>
         )}
       </main>
