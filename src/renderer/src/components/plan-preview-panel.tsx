@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { ArrowRight, CheckCircle2, CircleAlert, File, FileCheck2, Folder, FolderInput, LoaderCircle, RotateCcw, TriangleAlert } from 'lucide-react'
 import type { FileEntry, PlannedOperation, ValidationResult } from '@shared/ipc'
 import { formatFileSize } from '@renderer/lib/format-file-size'
@@ -153,6 +153,7 @@ export function PlanPreviewPanel({
   const [deleteEmptyFolders, setDeleteEmptyFolders] = useState(defaultDeleteEmptyFolders)
   const [editingOperation, setEditingOperation] = useState<PlannedOperation | null>(null)
   const [changedAction, setChangedAction] = useState<PlannedOperation | null>(null)
+  const cleanupId = useId()
   const movedSwitch = useRef<HTMLButtonElement>(null)
   const treeContainer = useRef<HTMLDivElement>(null)
   const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
@@ -217,22 +218,19 @@ export function PlanPreviewPanel({
           </ScrollArea>
         </CardContent>
         <CardFooter className="flex-wrap justify-between gap-3 rounded-b-xl border-t bg-muted/25 px-5 py-3.5 sm:px-6 [&.border-t]:pt-3.5">
-          <div className="grid gap-2">
-            <div className="flex items-center gap-2">
-              <Switch id="delete-empty-folders" checked={deleteEmptyFolders} disabled={Boolean(busy)}
-                onCheckedChange={setDeleteEmptyFolders} />
-              <Label htmlFor="delete-empty-folders">Delete empty folders after applying</Label>
-            </div>
-            {validatedPlan && (
-              <span className="text-xs text-muted-foreground">
-                {moves.length > 0 ? `${moveLabel} ready to move` : 'No moves selected'}
-              </span>
-            )}
-          </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          {validatedPlan && (
+            <span className="text-xs text-muted-foreground">
+              {moves.length > 0 ? `${moveLabel} ready to move` : 'No moves selected'}
+            </span>
+          )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
             <Button type="button" variant="outline" disabled={Boolean(busy) || !hasEdits} onClick={onReset} className="bg-card">
               <RotateCcw aria-hidden="true" /> Reset Changes
             </Button>
+            <div className="flex items-center gap-2">
+              <Switch id={cleanupId} checked={deleteEmptyFolders} disabled={Boolean(busy)} onCheckedChange={setDeleteEmptyFolders} />
+              <Label htmlFor={cleanupId} className="leading-tight">Delete empty folders after applying</Label>
+            </div>
             <Dialog>
               <DialogTrigger asChild>
                 <Button type="button" disabled={!canApply} aria-busy={busy === 'apply'}>
@@ -244,7 +242,9 @@ export function PlanPreviewPanel({
                   <DialogTitle>Apply Changes?</DialogTitle>
                   <DialogDescription>
                     {moves.length > 0 && `Move ${moveLabel} in the selected folder. `}
-                    {deleteEmptyFolders && 'Delete empty folders throughout the selected folder, respecting scan exclusions. '}
+                    {deleteEmptyFolders
+                      ? 'Empty folders will be deleted after applying, respecting scan exclusions. '
+                      : 'Empty folder cleanup is off. '}
                     You can revert the run from Undo History.
                   </DialogDescription>
                 </DialogHeader>
