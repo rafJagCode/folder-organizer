@@ -24,6 +24,7 @@ const plan: OrganizationPlan = {
 }
 const manifest: OperationManifest = {
   id: 'test-run', createdAt: '2026-12-18T10:00:00Z', rootPath, status: 'applied', createdDirs: ['Documents'],
+  deletedEmptyDirs: [],
   moves: plan.operations.map(({ sourceRelativePath: from, targetRelativePath: to }) => ({ from, to }))
 }
 

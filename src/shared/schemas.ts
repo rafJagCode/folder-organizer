@@ -111,6 +111,7 @@ export const OperationManifestSchema = z.object({
   rootPath: z.string(),
   moves: z.array(z.object({ from: z.string(), to: z.string() })),
   createdDirs: z.array(z.string()),
+  deletedEmptyDirs: z.array(z.string()).default([]),
   status: z.enum(['applied', 'reverted'])
 })
 

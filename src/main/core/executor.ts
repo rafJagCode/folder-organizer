@@ -4,6 +4,7 @@ import { copyFile, lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink 
 import { join, posix, relative, resolve } from 'node:path'
 import type { OperationManifest, OrganizationPlan } from '@shared/ipc'
 import { OperationManifestSchema, OrganizationPlanSchema } from '@shared/schemas'
+import { createExclusionMatcher } from './exclusions'
 import { sanitizeRelativePath } from './plan-validator'
 
 function pathKey(path: string): string {
@@ -116,12 +117,50 @@ async function moveItem(root: string, from: string, to: string): Promise<void> {
   }
 }
 
+function canTrackDirectory(name: string): boolean {
+  try {
+    return sanitizeRelativePath(name) === name
+  } catch {
+    return false
+  }
+}
+
+const unavailableDirectoryCodes = ['ENOENT', 'ENOTDIR', 'EBUSY', 'EACCES', 'EPERM']
+
+async function findEmptyDirectories(root: string, exclusions: string[]): Promise<string[]> {
+  const isExcluded = createExclusionMatcher(exclusions)
+  const directories: string[] = []
+
+  async function visit(directory: string): Promise<boolean> {
+    try {
+      if ((await missingDirectories(root, directory)).length) return false
+      let emptyAfterCleanup = true
+      for (const entry of await readdir(join(root, directory), { withFileTypes: true })) {
+        const child = directory ? `${directory}/${entry.name}` : entry.name
+        if (!entry.isDirectory() || isExcluded(entry.name) || !canTrackDirectory(entry.name) || !(await visit(child))) {
+          emptyAfterCleanup = false
+        }
+      }
+      if (emptyAfterCleanup && directory) directories.push(directory)
+      return emptyAfterCleanup
+    } catch (error) {
+      if (!hasCode(error, ...unavailableDirectoryCodes)) throw error
+      return false
+    }
+  }
+
+  await visit('')
+  return directories
+}
+
 export async function executeOrganizationPlan({
-  rootPath, plan, saveManifestFn
+  rootPath, plan, saveManifestFn, deleteEmptyFolders = false, exclusions = []
 }: {
   rootPath: string
   plan: OrganizationPlan
   saveManifestFn: (manifest: OperationManifest) => Promise<void>
+  deleteEmptyFolders?: boolean
+  exclusions?: string[]
 }): Promise<OperationManifest> {
   const parsedPlan = OrganizationPlanSchema.parse(plan)
   if (!rootPath.trim() || !parsedPlan.rootPath.trim() || relative(resolve(rootPath), resolve(parsedPlan.rootPath))) {
@@ -180,6 +219,7 @@ export async function executeOrganizationPlan({
     // Move children first so undo can restore their parents before restoring children.
     moves: moves.sort((a, b) => pathDepth(b.from) - pathDepth(a.from)),
     createdDirs: [...createdDirs.values()].sort((a, b) => pathDepth(a) - pathDepth(b)),
+    deletedEmptyDirs: [],
     status: 'applied'
   }
   await saveManifestFn(manifest)
@@ -205,6 +245,23 @@ export async function executeOrganizationPlan({
   if (applied.moves.length !== manifest.moves.length || applied.createdDirs.length !== manifest.createdDirs.length) {
     await saveManifestFn(applied)
   }
+  if (deleteEmptyFolders) {
+    const candidates = await findEmptyDirectories(root, exclusions)
+    if (candidates.length) {
+      // Journal the candidates before removing any directories so an interrupted run can be undone.
+      await saveManifestFn({ ...applied, deletedEmptyDirs: candidates })
+      for (const directory of candidates) {
+        try {
+          if ((await missingDirectories(root, directory)).length) continue
+          await rmdir(join(root, directory))
+          applied.deletedEmptyDirs.push(directory)
+        } catch (error) {
+          if (!hasCode(error, ...unavailableDirectoryCodes, 'ENOTEMPTY', 'EEXIST')) throw error
+        }
+      }
+      if (applied.deletedEmptyDirs.length !== candidates.length) await saveManifestFn(applied)
+    }
+  }
   return applied
 }
 
@@ -217,7 +274,19 @@ export async function rollbackOperationManifest(manifest: OperationManifest): Pr
     from: sanitizeRelativePath(from),
     to: sanitizeRelativePath(to)
   }))
-  const directories = parsed.createdDirs.map(sanitizeRelativePath).sort((a, b) => pathDepth(b) - pathDepth(a))
+  const createdDirectories = parsed.createdDirs.map(sanitizeRelativePath).sort((a, b) => pathDepth(b) - pathDepth(a))
+  const createdPaths = new Set(createdDirectories.map(pathKey))
+  const moveSources = new Map(moves.map(({ from, to }) => [pathKey(to), from]))
+  const moveDestinations = new Set(moveSources.keys())
+  const deletedDirectories = parsed.deletedEmptyDirs.map(sanitizeRelativePath)
+    .filter(directory => !createdPaths.has(pathKey(directory)))
+    .map(directory => {
+      // Deleted folders inside a moved tree belong at the tree's original location.
+      const destination = moveSources.has(pathKey(directory)) ? directory : findAncestor(directory, moveDestinations)
+      const source = destination && moveSources.get(pathKey(destination))
+      return source && destination ? source + directory.slice(destination.length) : directory
+    })
+    .sort((a, b) => pathDepth(a) - pathDepth(b))
   const blockedRestores = new Set<string>()
   let pending = false
 
@@ -236,7 +305,18 @@ export async function rollbackOperationManifest(manifest: OperationManifest): Pr
       pending = true
     }
   }
-  for (const directory of directories) {
+  for (const directory of deletedDirectories) {
+    if (blockedRestores.has(pathKey(directory)) || findAncestor(directory, blockedRestores)) continue
+    try {
+      for (const missing of await missingDirectories(root, directory)) {
+        await mkdir(join(root, missing))
+      }
+    } catch (error) {
+      if (!hasCode(error, 'EEXIST', ...unavailableDirectoryCodes)) throw error
+      pending = true
+    }
+  }
+  for (const directory of createdDirectories) {
     try {
       if ((await missingDirectories(root, directory)).length) continue
       await rmdir(join(root, directory))

@@ -90,7 +90,7 @@ describe('shared contracts', () => {
       moves: [{ from: 'notes.txt', to: 'Text/notes.txt' }], createdDirs: ['Text']
     }
     for (const status of ['applied', 'reverted']) {
-      expect(OperationManifestSchema.parse({ ...manifest, status })).toEqual({ ...manifest, status })
+      expect(OperationManifestSchema.parse({ ...manifest, status })).toEqual({ ...manifest, deletedEmptyDirs: [], status })
     }
     expect(OperationManifestSchema.safeParse({ ...manifest, status: 'pending' }).success).toBe(false)
   })

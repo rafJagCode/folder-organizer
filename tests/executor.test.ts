@@ -75,9 +75,87 @@ describe('executor filesystem operations', () => {
       expect(saveManifestFn).toHaveBeenCalled()
       const persisted = OperationManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')))
       expect(persisted).toEqual(manifest)
+      expect(manifest.deletedEmptyDirs).toEqual([])
+      await expect(readdir(join(rootPath, 'Inbox'))).resolves.toEqual([])
       await expect(readFile(join(rootPath, target), 'utf8')).resolves.toBe('draft content')
       await expect(stat(join(rootPath, source))).rejects.toMatchObject({ code: 'ENOENT' })
       await expect(readFile(join(rootPath, keep), 'utf8')).resolves.toBe('keep content')
+    })
+
+    it('records and removes empty directories bottom-up after moving files', async () => {
+      await mkdir(join(rootPath, 'Inbox/Old'), { recursive: true })
+      await writeFile(join(rootPath, 'Inbox/Old/draft.txt'), 'draft content')
+      const plan: OrganizationPlan = {
+        rootPath,
+        operations: [{ id: 'draft', sourceRelativePath: 'Inbox/Old/draft.txt', targetRelativePath: 'Docs/draft.txt', action: 'move' }]
+      }
+      const saveManifestFn = vi.fn(async (manifest: OperationManifest) => {
+        if (manifest.deletedEmptyDirs.length) {
+          await expect(readdir(join(rootPath, 'Inbox/Old'))).resolves.toEqual([])
+          await expect(readFile(join(rootPath, 'Docs/draft.txt'), 'utf8')).resolves.toBe('draft content')
+        }
+        await saveManifest(manifest)
+      })
+
+      const manifest = await executeOrganizationPlan({ rootPath, plan, saveManifestFn, deleteEmptyFolders: true })
+
+      expect(manifest.deletedEmptyDirs).toEqual(['Inbox/Old', 'Inbox'])
+      expect(JSON.parse(await readFile(manifestPath, 'utf8'))).toEqual(manifest)
+      await expect(readdir(rootPath)).resolves.toEqual(['Docs'])
+    })
+
+    it('protects excluded subtrees, directory links, and folders containing files', async () => {
+      const outside = join(tempPath, 'outside')
+      const protectedDirs = ['.git/objects', 'Project/node_modules/dependency', 'Keep-Local/child']
+      for (const directory of [...protectedDirs, 'Project/Unused', 'Documents']) {
+        await mkdir(join(rootPath, directory), { recursive: true })
+      }
+      await mkdir(join(outside, 'empty'), { recursive: true })
+      await symlink(outside, join(rootPath, 'Linked'), 'junction')
+      await writeFile(join(rootPath, 'Documents/notes.txt'), 'notes')
+
+      const manifest = await executeOrganizationPlan({
+        rootPath, plan: { rootPath, operations: [] }, saveManifestFn: saveManifest,
+        deleteEmptyFolders: true, exclusions: ['keep-*']
+      })
+
+      expect(manifest.deletedEmptyDirs).toEqual(['Project/Unused'])
+      for (const directory of protectedDirs) {
+        await expect(readdir(join(rootPath, directory))).resolves.toEqual([])
+      }
+      await expect(readdir(join(outside, 'empty'))).resolves.toEqual([])
+      await expect(readFile(join(rootPath, 'Documents/notes.txt'), 'utf8')).resolves.toBe('notes')
+    })
+
+    it('leaves empty directories in place if persisting their rollback entries fails', async () => {
+      await mkdir(join(rootPath, 'Empty'))
+      const saveManifestFn = vi.fn(saveManifest).mockImplementationOnce(saveManifest)
+        .mockRejectedValueOnce(new Error('Manifest write failed'))
+
+      await expect(executeOrganizationPlan({
+        rootPath, plan: { rootPath, operations: [] }, saveManifestFn, deleteEmptyFolders: true
+      })).rejects.toThrow('Manifest write failed')
+
+      await expect(readdir(join(rootPath, 'Empty'))).resolves.toEqual([])
+    })
+
+    it('records only successful removals when a directory becomes occupied during cleanup', async () => {
+      await mkdir(join(rootPath, 'Occupied/Child'), { recursive: true })
+      await mkdir(join(rootPath, 'Empty'))
+      const saveManifestFn = vi.fn(async (manifest: OperationManifest) => {
+        await saveManifest(manifest)
+        if (manifest.deletedEmptyDirs.includes('Occupied/Child')) {
+          await writeFile(join(rootPath, 'Occupied/Child/new.txt'), 'new content')
+        }
+      })
+
+      const manifest = await executeOrganizationPlan({
+        rootPath, plan: { rootPath, operations: [] }, saveManifestFn, deleteEmptyFolders: true
+      })
+
+      expect(manifest.deletedEmptyDirs).toEqual(['Empty'])
+      expect(JSON.parse(await readFile(manifestPath, 'utf8'))).toEqual(manifest)
+      await expect(readFile(join(rootPath, 'Occupied/Child/new.txt'), 'utf8')).resolves.toBe('new content')
     })
 
     it('leaves the source in place if persisting the manifest fails', async () => {
@@ -185,12 +263,43 @@ describe('executor filesystem operations', () => {
   })
 
   describe('rollbackOperationManifest', () => {
+    it('restores deleted empty trees and moved folders at their original paths', async () => {
+      await mkdir(join(rootPath, 'Inbox'), { recursive: true })
+      await mkdir(join(rootPath, 'Old/Empty/Child'), { recursive: true })
+      await mkdir(join(rootPath, 'Archive/Unused'), { recursive: true })
+      await mkdir(join(rootPath, 'EmptyTree/Child'), { recursive: true })
+      await writeFile(join(rootPath, 'Inbox/draft.txt'), 'draft content')
+      await writeFile(join(rootPath, 'Archive/notes.txt'), 'notes')
+      const plan: OrganizationPlan = {
+        rootPath,
+        operations: [
+          { id: 'draft', sourceRelativePath: 'Inbox/draft.txt', targetRelativePath: 'Docs/draft.txt', action: 'move' },
+          { id: 'archive', sourceRelativePath: 'Archive', targetRelativePath: 'Docs/Archive', action: 'move' },
+          { id: 'empty-tree', sourceRelativePath: 'EmptyTree', targetRelativePath: 'Docs/EmptyTree', action: 'move' }
+        ]
+      }
+      const manifest = await executeOrganizationPlan({
+        rootPath, plan, saveManifestFn: saveManifest, deleteEmptyFolders: true
+      })
+      expect(manifest.deletedEmptyDirs).toEqual(expect.arrayContaining(['Docs/Archive/Unused', 'Docs/EmptyTree', 'Old/Empty/Child']))
+      const persisted = OperationManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')))
+
+      await expect(rollbackOperationManifest(persisted)).resolves.toEqual({ ...manifest, status: 'reverted' })
+
+      await expect(readFile(join(rootPath, 'Inbox/draft.txt'), 'utf8')).resolves.toBe('draft content')
+      await expect(readFile(join(rootPath, 'Archive/notes.txt'), 'utf8')).resolves.toBe('notes')
+      for (const directory of ['Old/Empty/Child', 'Archive/Unused', 'EmptyTree/Child']) {
+        await expect(readdir(join(rootPath, directory))).resolves.toEqual([])
+      }
+      await expect(stat(join(rootPath, 'Docs'))).rejects.toMatchObject({ code: 'ENOENT' })
+    })
+
     it('leaves undo available when the original path is occupied', async () => {
       await writeFile(join(rootPath, 'draft.txt'), 'new content')
       await writeFile(join(rootPath, 'renamed.txt'), 'original content')
       const manifest: OperationManifest = {
         id: 'test-operation', createdAt: '2025-03-04T12:00:00.000Z', rootPath,
-        moves: [{ from: 'draft.txt', to: 'renamed.txt' }], createdDirs: [], status: 'applied'
+        moves: [{ from: 'draft.txt', to: 'renamed.txt' }], createdDirs: [], deletedEmptyDirs: [], status: 'applied'
       }
 
       const blocked = await rollbackOperationManifest(manifest)
@@ -209,7 +318,7 @@ describe('executor filesystem operations', () => {
       const manifest: OperationManifest = {
         id: 'test-operation', createdAt: '2025-03-04T12:00:00.000Z', rootPath,
         moves: [{ from: 'Original/child.txt', to: 'Moved/child.txt' }, { from: 'Original', to: 'Renamed' }],
-        createdDirs: ['Moved'], status: 'applied'
+        createdDirs: ['Moved'], deletedEmptyDirs: [], status: 'applied'
       }
       await mkdir(join(rootPath, 'Renamed'))
 
@@ -239,6 +348,7 @@ describe('executor filesystem operations', () => {
           { from: 'notes.txt', to: 'Existing/notes.txt' }
         ],
         createdDirs: ['Documents', 'Documents/Reports', 'Shared'],
+        deletedEmptyDirs: [],
         status: 'applied'
       }
 

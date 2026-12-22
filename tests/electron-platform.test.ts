@@ -120,7 +120,7 @@ describe('platform persistence', () => {
     await expect(listManifests()).resolves.toEqual([])
     const earlier: OperationManifest = {
       id: 'early', createdAt: '2026-12-18T13:00:00+02:00', rootPath, status: 'applied',
-      moves: [{ from: 'draft.txt', to: 'Documents/draft.txt' }], createdDirs: ['Documents']
+      moves: [{ from: 'draft.txt', to: 'Documents/draft.txt' }], createdDirs: ['Documents'], deletedEmptyDirs: []
     }
     const later = { ...earlier, id: 'later', createdAt: '2026-12-18T12:00:00Z' }
 
