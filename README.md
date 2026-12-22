@@ -8,6 +8,21 @@ Organize local files and folders on Windows using offline rules or AI, with a dr
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-087EA4?logo=tailwindcss&logoColor=white)
 ![Vitest](https://img.shields.io/badge/Vitest-467735?logo=vitest&logoColor=white)
 
+## Screenshots
+
+The app UI is shown with a sample folder and an example model list.
+
+![Recursive scan with an expanded folder tree, file metadata, and exclusion controls](docs/screenshots/main-tree-view.png)
+
+<details>
+<summary>Dry-run preview and AI settings</summary>
+
+![Dry-run preview with validation results, editable destination paths, and move switches](docs/screenshots/dry-run-preview.png)
+
+![AI settings with the searchable OpenRouter model picker grouped by provider](docs/screenshots/ai-settings.png)
+
+</details>
+
 ## Key Features
 
 - **Flexible scanning.** Scan top-level files only (the default), top-level files and folders, or both recursively. Add case-insensitive exclusions by name or by patterns such as `*.tmp`. The built-in exclusions always apply and include `desktop.ini`, `thumbs.db`, `.DS_Store`, `.git`, `node_modules`, `$RECYCLE.BIN`, and `System Volume Information`.
