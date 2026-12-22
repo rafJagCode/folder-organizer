@@ -7,7 +7,10 @@ import { createOrganizer } from '@renderer/lib/organizer'
 const rootPath = 'C:/Work'
 const settings: AppSettings = {
   defaultScope: 'recursive', exclusions: ['*.tmp'],
-  ai: { preset: 'openrouter', baseUrl: 'https://models.example/v1', model: 'test-model', allowRename: false }
+  ai: {
+    preset: 'openrouter', baseUrl: 'https://models.example/v1', model: 'test-model',
+    allowRename: false, reasoningEffort: 'default'
+  }
 }
 const entries: FileEntry[] = [
   { id: 'one', name: 'one.txt', ext: '.txt', type: 'file', size: 12, modifiedAt: '2026-12', relativePath: 'one.txt' },
@@ -129,6 +132,19 @@ describe('renderer IPC workflow', () => {
     expect(organizer.getSnapshot().plan?.review).toEqual({ status: 'checked', result: invalid })
     await organizer.applyPlan()
     expect(api.executePlan).not.toHaveBeenCalled()
+  })
+
+  it('clears an AI preview after reasoning effort changes and uses the new effort for generation', async () => {
+    const { api, organizer } = await scannedFolder()
+    await organizer.generatePlan('ai')
+    expect(organizer.getSnapshot().plan?.mode).toBe('ai')
+
+    const next: AppSettings = { ...settings, ai: { ...settings.ai, reasoningEffort: 'xhigh' } }
+    await expect(organizer.saveSettings(next)).resolves.toBe(true)
+    expect(organizer.getSnapshot().plan).toBeNull()
+
+    await organizer.generatePlan('ai')
+    expect(api.generateAiPlan).toHaveBeenLastCalledWith(rootPath, entries, next.ai)
   })
 
   it('blocks Apply when validation rejects and revalidates Reset Changes', async () => {

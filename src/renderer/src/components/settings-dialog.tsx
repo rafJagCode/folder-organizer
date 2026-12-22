@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Download, KeyRound } from 'lucide-react'
 import type { AiSettings } from '@shared/ipc'
-import { AiSettingsSchema, ApiKeySchema, AppSettingsSchema } from '@shared/schemas'
+import { AiSettingsSchema, ApiKeySchema, AppSettingsSchema, ReasoningEffortSchema } from '@shared/schemas'
 import type { Organizer, OrganizerState } from '@renderer/lib/organizer'
 import { AI_PROVIDERS } from './ai-providers'
 import { ErrorAlert } from './error-alert'
@@ -12,6 +12,17 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+
+const reasoningEffortLabels = {
+  default: 'Default',
+  none: 'None',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max'
+} satisfies Record<AiSettings['reasoningEffort'], string>
 
 interface SettingsFormProps {
   state: OrganizerState
@@ -205,6 +216,20 @@ function SettingsForm({ state, organizer, onSaved }: SettingsFormProps) {
             onChange={(event) => updateAi({ model: event.currentTarget.value })} />
         </div>
       )}
+      <div className="space-y-2">
+        <Label htmlFor="reasoning-effort">Reasoning Effort</Label>
+        <Select value={draft.ai.reasoningEffort} disabled={Boolean(busy)} onValueChange={(value) => {
+          const effort = ReasoningEffortSchema.safeParse(value)
+          if (effort.success) updateAi({ reasoningEffort: effort.data })
+        }}>
+          <SelectTrigger id="reasoning-effort" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent position="popper" align="start">
+            {ReasoningEffortSchema.options.map((effort) => (
+              <SelectItem key={effort} value={effort}>{reasoningEffortLabels[effort]}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="space-y-2 border-t pt-4">
         <Label htmlFor="default-scope">Default scan scope</Label>
         <ScanScopeSelect id="default-scope" value={draft.defaultScope} describedBy="default-scope-description" disabled={Boolean(busy)}

@@ -82,7 +82,7 @@ export async function generateAiPlan({
   apiKey?: string
   fetchFn?: typeof fetch
 }): Promise<OrganizationPlan> {
-  const { baseUrl, model, allowRename } = AiSettingsSchema.parse(settings)
+  const { baseUrl, model, allowRename, reasoningEffort } = AiSettingsSchema.parse(settings)
   const headers = new Headers({ 'Content-Type': 'application/json' })
   if (apiKey) headers.set('Authorization', `Bearer ${apiKey}`)
 
@@ -91,6 +91,7 @@ export async function generateAiPlan({
     headers,
     body: JSON.stringify({
       model,
+      reasoning: reasoningEffort === 'default' ? undefined : { effort: reasoningEffort },
       messages: [
         { role: 'system', content: buildAiSystemPrompt(allowRename) },
         { role: 'user', content: JSON.stringify({ entries }) }

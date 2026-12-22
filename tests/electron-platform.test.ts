@@ -43,7 +43,10 @@ const encryptedKey = Buffer.from([25, 30, 55, 80])
 const settings: AppSettings = {
   defaultScope: 'recursive',
   exclusions: ['*.tmp'],
-  ai: { preset: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'test-model', allowRename: true }
+  ai: {
+    preset: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'test-model',
+    allowRename: true, reasoningEffort: 'high'
+  }
 }
 
 let tempPath: string

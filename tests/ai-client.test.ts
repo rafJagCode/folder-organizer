@@ -20,7 +20,8 @@ const entries: FileEntry[] = [
   }
 ]
 const settings: AiSettings = {
-  preset: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'test/structured-model', allowRename: true
+  preset: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'test/structured-model',
+  allowRename: true, reasoningEffort: 'default'
 }
 const forbidRename = /\b(?:do not|must not|never|cannot|don't)\s+rename\b|\brenaming\s+(?:is\s+)?(?:disabled|not allowed|forbidden|prohibited)\b/i
 const preserveNames = /\b(?:keep|preserve|retain)\s+(?:the\s+)?(?:original|existing)\s+(?:file\s*)?names?\b/i
@@ -128,7 +129,9 @@ describe('generateAiPlan', () => {
     expect(request.method).toBe('POST')
     expect(request.headers.get('content-type')).toMatch(/^application\/json\b/i)
     expect(request.headers.get('authorization')).toBe('Bearer test-api-key')
-    expect(await request.json()).toMatchObject({
+    const body: unknown = await request.json()
+    expect(body).not.toHaveProperty('reasoning')
+    expect(body).toMatchObject({
       model: settings.model,
       messages: expect.arrayContaining([
         expect.objectContaining({ role: 'system', content: buildAiSystemPrompt(true) }),
@@ -157,12 +160,27 @@ describe('generateAiPlan', () => {
     ]))
   })
 
+  it.each(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const)(
+    'sends the explicitly selected %s reasoning effort',
+    async (reasoningEffort) => {
+      const fetchFn = vi.fn<typeof fetch>().mockResolvedValueOnce(chatResponse(JSON.stringify({
+        items: [{ id: 'current', targetFolder: 'Documents' }]
+      })))
+
+      await generateAiPlan({ rootPath, entries: [entries[0]], settings: { ...settings, reasoningEffort }, fetchFn })
+
+      const request = new Request(...fetchFn.mock.calls[0])
+      expect(await request.json()).toHaveProperty('reasoning', { effort: reasoningEffort })
+    }
+  )
+
   it('works with LM Studio without sending an Authorization header', async () => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValueOnce(chatResponse(JSON.stringify({
       items: [{ id: 'current', targetFolder: 'Documents' }]
     })))
     const localSettings: AiSettings = {
-      preset: 'lmstudio', baseUrl: 'http://localhost:1234/v1', model: 'local-model', allowRename: false
+      preset: 'lmstudio', baseUrl: 'http://localhost:1234/v1', model: 'local-model',
+      allowRename: false, reasoningEffort: 'default'
     }
 
     const plan = await generateAiPlan({ rootPath, entries: [entries[0]], settings: localSettings, fetchFn })

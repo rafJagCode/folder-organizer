@@ -17,7 +17,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     preset: 'openrouter',
     baseUrl: 'https://openrouter.ai/api/v1',
     model: 'openai/gpt-4.1-mini',
-    allowRename: false
+    allowRename: false,
+    reasoningEffort: 'default'
   }
 }
 

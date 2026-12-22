@@ -21,11 +21,14 @@ export const FileEntrySchema = z.object({
 
 export const RuleStrategySchema = z.enum(['extension', 'date', 'size'])
 
+export const ReasoningEffortSchema = z.enum(['default', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+
 export const AiSettingsSchema = z.object({
   preset: z.enum(['openrouter', 'lmstudio', 'custom']),
   baseUrl: z.url({ protocol: /^https?$/ }),
   model: z.string(),
-  allowRename: z.boolean()
+  allowRename: z.boolean(),
+  reasoningEffort: ReasoningEffortSchema.default('default')
 })
 
 export const AppSettingsSchema = z.object({

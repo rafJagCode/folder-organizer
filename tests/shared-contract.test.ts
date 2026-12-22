@@ -59,7 +59,7 @@ describe('shared contracts', () => {
     for (const preset of ['openrouter', 'lmstudio', 'custom']) {
       const ai = { preset, baseUrl: 'http://localhost:1234/v1', model: 'test-model', allowRename: false }
       expect(AppSettingsSchema.parse({ ...settings, apiKey: 'example', ai: { ...ai, apiKey: 'example' } }))
-        .toEqual({ ...settings, ai })
+        .toEqual({ ...settings, ai: { ...ai, reasoningEffort: 'default' } })
     }
   })
 

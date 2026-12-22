@@ -285,7 +285,8 @@ export function createOrganizer(api: () => IpcApi): Organizer {
         const previous = state.settings.ai
         const next = settings.ai
         const changedAi = previous.preset !== next.preset || previous.baseUrl !== next.baseUrl ||
-          previous.model !== next.model || previous.allowRename !== next.allowRename
+          previous.model !== next.model || previous.allowRename !== next.allowRename ||
+          previous.reasoningEffort !== next.reasoningEffort
         update({
           settings,
           options: state.options.rootPath ? state.options : scanOptions('', settings),
