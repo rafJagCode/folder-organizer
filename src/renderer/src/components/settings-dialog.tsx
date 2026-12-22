@@ -5,6 +5,7 @@ import { AiSettingsSchema, ApiKeySchema, AppSettingsSchema, ReasoningEffortSchem
 import type { Organizer, OrganizerState } from '@renderer/lib/organizer'
 import { AI_PROVIDERS } from './ai-providers'
 import { ErrorAlert } from './error-alert'
+import { ModelPicker } from './model-picker'
 import { ScanScopeSelect } from './scan-scope-select'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -195,18 +196,8 @@ function SettingsForm({ state, organizer, onSaved }: SettingsFormProps) {
               <Download aria-hidden="true" /> {busy === 'fetchModels' ? 'Fetching Models…' : 'Fetch Structured Models'}
             </Button>
           </div>
-          <Select value={draft.ai.model} disabled={Boolean(busy) || !models?.length} onValueChange={(model) => {
-            if (models?.some(({ id }) => id === model)) updateAi({ model })
-          }}>
-            <SelectTrigger id="ai-model" className="w-full">
-              <SelectValue placeholder={models?.length ? 'Select a model' : 'Fetch structured models to select one'}>
-                {models?.find(({ id }) => id === draft.ai.model)?.name ?? (draft.ai.model || undefined)}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent position="popper" align="start">
-              {models?.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <ModelPicker id="ai-model" models={models} value={draft.ai.model} disabled={Boolean(busy)}
+            onChange={(model) => updateAi({ model })} />
           {models?.length === 0 && <p role="status" className="text-sm text-muted-foreground">No structured models found.</p>}
         </div>
       ) : (
