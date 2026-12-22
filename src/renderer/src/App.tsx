@@ -14,6 +14,7 @@ export default function App() {
   const [organizer] = useState(() => createOrganizer(() => window.api))
   const state = useSyncExternalStore(organizer.subscribe, organizer.getSnapshot, organizer.getSnapshot)
   const { applied, busy, models, options, plan, scan, settings } = state
+  const deletedCount = applied?.manifest.deletedEmptyDirs.length ?? 0
   const [settingsOpen, setSettingsOpen] = useState(false)
   const settingsTrigger = useRef<HTMLButtonElement>(null)
   const appliedFeedback = useRef<HTMLDivElement>(null)
@@ -67,14 +68,15 @@ export default function App() {
           onGenerateAi={() => organizer.generatePlan('ai')} />
         {plan && scan && (
           <PlanPreviewPanel plan={plan} entries={scan.entries} busy={busy} onEditOperation={organizer.editOperation}
-            onReset={organizer.resetEdits} onApply={organizer.applyPlan} />
+            defaultDeleteEmptyFolders={settings.deleteEmptyFolders} onReset={organizer.resetEdits} onApply={organizer.applyPlan} />
         )}
         {applied && (
           <Alert role="status" tabIndex={-1} ref={appliedFeedback} className="border-primary/20 bg-accent text-accent-foreground">
             <CheckCircle2 aria-hidden="true" />
             <AlertTitle>{applied.manifest.moves.length === applied.expectedMoves ? 'Changes applied' : 'Some moves were skipped'}</AlertTitle>
             <AlertDescription>
-              {applied.manifest.moves.length} of {applied.expectedMoves} moves completed. See Undo History for the recorded changes.
+              {applied.expectedMoves > 0 && `${applied.manifest.moves.length} of ${applied.expectedMoves} moves completed. `}
+              {deletedCount} empty {deletedCount === 1 ? 'folder' : 'folders'} deleted. See Undo History for the recorded changes.
             </AlertDescription>
           </Alert>
         )}

@@ -52,7 +52,7 @@ export interface Organizer {
   generatePlan(mode: PlanMode): Promise<void>
   editOperation(operation: PlannedOperation): Promise<void>
   resetEdits(): Promise<void>
-  applyPlan(): Promise<void>
+  applyPlan(deleteEmptyFolders?: boolean): Promise<void>
   undoPlan(id: string): Promise<void>
   fetchModels(baseUrl: string): Promise<void>
   setApiKey(key: string): Promise<boolean>
@@ -227,16 +227,16 @@ export function createOrganizer(api: () => IpcApi): Organizer {
       if (busy || !plan) return
       await reviewPlan({ ...plan, draft: plan.original })
     },
-    async applyPlan() {
+    async applyPlan(deleteEmptyFolders = state.settings.deleteEmptyFolders) {
       const review = state.plan?.review
       if (review?.status !== 'checked' || !review.result.valid || !review.result.sanitizedPlan) return
       const plan = review.result.sanitizedPlan
       const expectedMoves = movingOperations(plan).length
-      if (!expectedMoves) return
+      if (!expectedMoves && !deleteEmptyFolders) return
 
       await run('apply', 'error', 'Could not apply changes', async () => {
         try {
-          const manifest = await api().executePlan(plan)
+          const manifest = await api().executePlan(plan, deleteEmptyFolders)
           recordManifest(manifest)
           update({ applied: { manifest, expectedMoves } })
         } finally {

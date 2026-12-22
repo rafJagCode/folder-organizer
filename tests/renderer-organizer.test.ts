@@ -182,9 +182,29 @@ describe('renderer IPC workflow', () => {
 
     api.executePlan.mockResolvedValueOnce({ ...manifest, moves: [{ from: 'two.txt', to: 'Reports/two.txt' }] })
     await organizer.applyPlan()
-    expect(api.executePlan).toHaveBeenCalledWith(sanitized)
+    expect(api.executePlan).toHaveBeenCalledWith(sanitized, false)
     expect(api.getUndoHistory).toHaveBeenCalledTimes(2)
     expect(organizer.getSnapshot()).toMatchObject({ scan: null, plan: null, applied: { expectedMoves: 1 } })
+  })
+
+  it('can apply cleanup with a valid plan that has no moves', async () => {
+    const { api, organizer } = await scannedFolder()
+    const keepPlan: OrganizationPlan = {
+      ...plan,
+      operations: plan.operations.map(operation => ({
+        ...operation, action: 'keep', targetRelativePath: operation.sourceRelativePath
+      }))
+    }
+    api.generateRulesPlan.mockResolvedValueOnce(keepPlan)
+    await organizer.generatePlan('rules')
+    await organizer.applyPlan()
+    expect(api.executePlan).not.toHaveBeenCalled()
+
+    api.executePlan.mockResolvedValueOnce({ ...manifest, moves: [], createdDirs: [], deletedEmptyDirs: ['Empty'] })
+    await organizer.applyPlan(true)
+
+    expect(api.executePlan).toHaveBeenCalledWith(keepPlan, true)
+    expect(organizer.getSnapshot().applied).toMatchObject({ expectedMoves: 0, manifest: { deletedEmptyDirs: ['Empty'] } })
   })
 
   it('clears stale scans and reloads history even if execution rejects after starting', async () => {

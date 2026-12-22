@@ -13,6 +13,10 @@ function moveLabel(count: number) {
   return `${count} ${count === 1 ? 'move' : 'moves'}`
 }
 
+function emptyFolderLabel(count: number) {
+  return `${count} empty ${count === 1 ? 'folder' : 'folders'}`
+}
+
 interface UndoHistoryDialogProps {
   state: OrganizerState
   onUndo: (id: string) => Promise<void>
@@ -20,6 +24,7 @@ interface UndoHistoryDialogProps {
 
 export function UndoHistoryDialog({ state, onUndo }: UndoHistoryDialogProps) {
   const { busy, history, historyError, undoError, undone } = state
+  const restoredFolderCount = undone?.deletedEmptyDirs.filter(directory => !undone.createdDirs.includes(directory)).length ?? 0
   const isUndoing = busy === 'undo'
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
@@ -64,7 +69,10 @@ export function UndoHistoryDialog({ state, onUndo }: UndoHistoryDialogProps) {
         {submitted && undone && !isUndoing && (
           <Alert role="status" tabIndex={-1} ref={feedbackRef} className="border-primary/20 bg-accent text-accent-foreground">
             <CheckCircle2 aria-hidden="true" />
-            <AlertTitle>Run reverted. {moveLabel(undone.moves.length)} undone.</AlertTitle>
+            <AlertTitle>
+              Run reverted. {undone.moves.length > 0 && `${moveLabel(undone.moves.length)} undone. `}
+              {restoredFolderCount > 0 && `${emptyFolderLabel(restoredFolderCount)} restored.`}
+            </AlertTitle>
           </Alert>
         )}
         {busy === 'loading' && !history && <p role="status" className="text-sm text-muted-foreground">Loading undo history…</p>}
@@ -73,7 +81,7 @@ export function UndoHistoryDialog({ state, onUndo }: UndoHistoryDialogProps) {
         ) : history && (
           <ul className="space-y-2.5">
             {history.map((manifest) => {
-              const { id, createdAt, rootPath, status, moves } = manifest
+              const { id, createdAt, rootPath, status, moves, deletedEmptyDirs } = manifest
               const isPending = pendingId === id
 
               return (
@@ -86,12 +94,19 @@ export function UndoHistoryDialog({ state, onUndo }: UndoHistoryDialogProps) {
                   </div>
                   <p className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{rootPath}</p>
                   <div className="flex min-w-0 items-start justify-between gap-3">
-                    <details className="min-w-0 pt-1.5 text-sm">
-                      <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground">{moveLabel(moves.length)}</summary>
-                      <ul className="mt-2 space-y-1 border-t pt-2 font-mono text-xs [overflow-wrap:anywhere]">
-                        {moves.map(({ from, to }) => <li key={from}>{from} → {to}</li>)}
-                      </ul>
-                    </details>
+                    <div className="min-w-0 space-y-1 pt-1.5 text-sm text-muted-foreground">
+                      {moves.length > 0 && (
+                        <details>
+                          <summary className="w-fit cursor-pointer rounded-sm">{moveLabel(moves.length)}</summary>
+                          <ul className="mt-2 space-y-1 border-t pt-2 font-mono text-xs [overflow-wrap:anywhere]">
+                            {moves.map(({ from, to }) => <li key={from}>{from} → {to}</li>)}
+                          </ul>
+                        </details>
+                      )}
+                      {(deletedEmptyDirs.length > 0 || !moves.length) && (
+                        <p>{emptyFolderLabel(deletedEmptyDirs.length)} deleted during Apply</p>
+                      )}
+                    </div>
                     {status === 'applied' && (
                       <Button type="button" size="sm" variant="outline" aria-expanded={isPending} disabled={Boolean(busy)}
                         onClick={(event) => {
@@ -105,7 +120,7 @@ export function UndoHistoryDialog({ state, onUndo }: UndoHistoryDialogProps) {
                   </div>
                   {isPending && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/50 p-3">
-                      <p className="text-sm">Undo {moveLabel(moves.length)} from this run?</p>
+                      <p className="text-sm">Revert this run?</p>
                       <div className="ml-auto flex flex-wrap gap-2">
                         <Button type="button" size="sm" variant="outline" autoFocus disabled={isUndoing} onClick={cancelUndo}>Cancel</Button>
                         <Button type="button" size="sm" disabled={Boolean(busy)} onClick={() => confirmUndo(id)}>

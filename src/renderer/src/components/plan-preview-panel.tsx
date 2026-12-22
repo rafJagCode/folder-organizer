@@ -12,6 +12,7 @@ import { Button } from './ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from './ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Input } from './ui/input'
+import { Label } from './ui/label'
 import { ScrollArea } from './ui/scroll-area'
 import { Switch } from './ui/switch'
 
@@ -19,9 +20,10 @@ interface PlanPreviewPanelProps {
   plan: PlanDraft
   entries: FileEntry[]
   busy: BusyAction | null
+  defaultDeleteEmptyFolders: boolean
   onEditOperation: (operation: PlannedOperation) => void
   onReset: () => void
-  onApply: () => void
+  onApply: (deleteEmptyFolders: boolean) => void
 }
 
 function PlanValidation({ validation, itemCount }: { validation: ValidationResult; itemCount: number }) {
@@ -146,8 +148,9 @@ function PlanRow({
 }
 
 export function PlanPreviewPanel({
-  plan: { draft, original, review }, entries, busy, onEditOperation, onReset, onApply
+  plan: { draft, original, review }, entries, busy, defaultDeleteEmptyFolders, onEditOperation, onReset, onApply
 }: PlanPreviewPanelProps) {
+  const [deleteEmptyFolders, setDeleteEmptyFolders] = useState(defaultDeleteEmptyFolders)
   const [editingOperation, setEditingOperation] = useState<PlannedOperation | null>(null)
   const [changedAction, setChangedAction] = useState<PlannedOperation | null>(null)
   const movedSwitch = useRef<HTMLButtonElement>(null)
@@ -168,7 +171,7 @@ export function PlanPreviewPanel({
   })
   const unit = movesFolders ? 'item' : 'file'
   const moveLabel = `${moves.length} ${unit}${moves.length === 1 ? '' : 's'}`
-  const canApply = !busy && Boolean(validatedPlan) && moves.length > 0
+  const canApply = !busy && Boolean(validatedPlan) && (moves.length > 0 || deleteEmptyFolders)
 
   useLayoutEffect(() => {
     if (!changedAction || !draft.operations.includes(changedAction)) return
@@ -214,9 +217,18 @@ export function PlanPreviewPanel({
           </ScrollArea>
         </CardContent>
         <CardFooter className="flex-wrap justify-between gap-3 rounded-b-xl border-t bg-muted/25 px-5 py-3.5 sm:px-6 [&.border-t]:pt-3.5">
-          <span className="text-xs text-muted-foreground">
-            {validatedPlan && (moves.length > 0 ? `${moveLabel} ready to move` : 'No moves selected')}
-          </span>
+          <div className="grid gap-2">
+            <div className="flex items-center gap-2">
+              <Switch id="delete-empty-folders" checked={deleteEmptyFolders} disabled={Boolean(busy)}
+                onCheckedChange={setDeleteEmptyFolders} />
+              <Label htmlFor="delete-empty-folders">Delete empty folders after applying</Label>
+            </div>
+            {validatedPlan && (
+              <span className="text-xs text-muted-foreground">
+                {moves.length > 0 ? `${moveLabel} ready to move` : 'No moves selected'}
+              </span>
+            )}
+          </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" disabled={Boolean(busy) || !hasEdits} onClick={onReset} className="bg-card">
               <RotateCcw aria-hidden="true" /> Reset Changes
@@ -230,12 +242,18 @@ export function PlanPreviewPanel({
               <DialogContent className="bg-card">
                 <DialogHeader>
                   <DialogTitle>Apply Changes?</DialogTitle>
-                  <DialogDescription>Move {moveLabel} in the selected folder. You can revert the run from Undo History.</DialogDescription>
+                  <DialogDescription>
+                    {moves.length > 0 && `Move ${moveLabel} in the selected folder. `}
+                    {deleteEmptyFolders && 'Delete empty folders throughout the selected folder, respecting scan exclusions. '}
+                    You can revert the run from Undo History.
+                  </DialogDescription>
                 </DialogHeader>
                 <p className="rounded-md border bg-muted/40 p-3 font-mono text-xs [overflow-wrap:anywhere]">{draft.rootPath}</p>
                 <DialogFooter>
                   <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                  <DialogClose asChild><Button type="button" disabled={!canApply} onClick={onApply}>Confirm Apply</Button></DialogClose>
+                  <DialogClose asChild>
+                    <Button type="button" disabled={!canApply} onClick={() => onApply(deleteEmptyFolders)}>Confirm Apply</Button>
+                  </DialogClose>
                 </DialogFooter>
               </DialogContent>
             </Dialog>
