@@ -39,11 +39,21 @@ export const AppSettingsSchema = z.object({
 
 export const OpenRouterModelSchema = z.object({
   id: z.string().min(1),
-  name: z.string()
+  name: z.string(),
+  description: z.string().optional(),
+  contextLength: z.number().optional(),
+  provider: z.string().optional(),
+  supportsReasoning: z.boolean().optional(),
+  supportedEfforts: z.array(z.string()).optional()
 })
 
 export const OpenRouterModelsResponseSchema = z.object({
-  data: z.array(OpenRouterModelSchema)
+  data: z.array(OpenRouterModelSchema.pick({ id: true, name: true }).extend({
+    description: z.string().nullish(),
+    context_length: z.number().nullish(),
+    supported_parameters: z.array(z.string()).nullish(),
+    reasoning: z.object({ supported_efforts: z.array(z.string()).nullish() }).nullish()
+  }))
 })
 
 export const ChatCompletionsResponseSchema = z.object({

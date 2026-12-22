@@ -4,7 +4,8 @@ import {
   AiRenameResponseSchema,
   AiSettingsSchema,
   ChatCompletionsResponseSchema,
-  OpenRouterModelsResponseSchema
+  OpenRouterModelsResponseSchema,
+  ReasoningEffortSchema
 } from '@shared/schemas'
 import type { JSONSchema } from 'zod/v4/core'
 import { sanitizeRelativePath, validateOrganizationPlan } from './plan-validator'
@@ -70,7 +71,27 @@ export async function fetchOpenRouterModels(baseUrl = openRouterBaseUrl): Promis
   const response = await fetch(url.href, { method: 'GET' })
   const models = OpenRouterModelsResponseSchema.safeParse(await readJson(response, 'OpenRouter models'))
   if (!models.success) throw new Error('Invalid OpenRouter models response')
-  return models.data.data
+  return models.data.data.map(({ id, name, description, context_length, supported_parameters, reasoning }) => {
+    const providerEnd = id.indexOf('/')
+    const advertisedEfforts = reasoning?.supported_efforts
+    // A null list means OpenRouter accepts every effort level.
+    const supportedEfforts = advertisedEfforts === null
+      ? ReasoningEffortSchema.options.filter((effort) => effort !== 'default').reverse()
+      : advertisedEfforts
+    const supportsReasoning = supportedEfforts?.length
+      ? true
+      : supported_parameters?.some((parameter) => parameter === 'reasoning' || parameter === 'include_reasoning')
+
+    return {
+      id,
+      name,
+      ...(description != null && { description }),
+      ...(context_length != null && { contextLength: context_length }),
+      ...(providerEnd > 0 && { provider: id.slice(0, providerEnd) }),
+      ...(supportsReasoning !== undefined && { supportsReasoning }),
+      ...(supportedEfforts !== undefined && { supportedEfforts })
+    }
+  })
 }
 
 export async function generateAiPlan({

@@ -71,18 +71,34 @@ describe('buildAiJsonSchema', () => {
 })
 
 describe('fetchOpenRouterModels', () => {
-  it('requests models that support structured outputs and returns only id and name', async () => {
+  it('requests structured models and normalizes their catalog metadata', async () => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
       data: [
-        { id: 'test/first', name: 'First Model', description: 'Provider metadata' },
-        { id: 'test/second', name: 'Second Model', context_length: 4096 }
+        {
+          id: 'openai/first', name: 'First Model', description: 'Provider metadata', context_length: 4096,
+          supported_parameters: ['structured_outputs', 'reasoning']
+        },
+        {
+          id: 'google/second', name: 'Second Model', supported_parameters: ['structured_outputs'],
+          reasoning: { supported_efforts: ['high', 'low'] }
+        },
+        { id: 'anthropic/third', name: 'Third Model', supported_parameters: ['structured_outputs'] },
+        { id: 'local-model', name: 'Local Model', description: null, context_length: null }
       ]
     }))
     vi.stubGlobal('fetch', fetchFn)
 
     await expect(fetchOpenRouterModels()).resolves.toEqual([
-      { id: 'test/first', name: 'First Model' },
-      { id: 'test/second', name: 'Second Model' }
+      {
+        id: 'openai/first', name: 'First Model', description: 'Provider metadata', contextLength: 4096,
+        provider: 'openai', supportsReasoning: true
+      },
+      {
+        id: 'google/second', name: 'Second Model', provider: 'google',
+        supportsReasoning: true, supportedEfforts: ['high', 'low']
+      },
+      { id: 'anthropic/third', name: 'Third Model', provider: 'anthropic', supportsReasoning: false },
+      { id: 'local-model', name: 'Local Model' }
     ])
 
     expect(fetchFn).toHaveBeenCalledTimes(1)
@@ -91,6 +107,23 @@ describe('fetchOpenRouterModels', () => {
     expect(request.method).toBe('GET')
     expect(`${url.origin}${url.pathname}`).toBe('https://openrouter.ai/api/v1/models')
     expect(url.searchParams.get('supported_parameters')).toBe('structured_outputs')
+  })
+
+  it('recognizes legacy reasoning capability and catalogs that accept all effort levels', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+      data: [
+        { id: 'test/legacy', name: 'Legacy', supported_parameters: ['include_reasoning'] },
+        { id: 'test/all-efforts', name: 'All Efforts', reasoning: { supported_efforts: null } }
+      ]
+    })))
+
+    await expect(fetchOpenRouterModels()).resolves.toEqual([
+      { id: 'test/legacy', name: 'Legacy', provider: 'test', supportsReasoning: true },
+      {
+        id: 'test/all-efforts', name: 'All Efforts', provider: 'test', supportsReasoning: true,
+        supportedEfforts: ['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'none']
+      }
+    ])
   })
 
   it('reports the HTTP status when the models endpoint fails', async () => {
