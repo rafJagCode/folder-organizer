@@ -1,50 +1,34 @@
-import { useState } from 'react'
-import { Archive, ChevronDown, FileImage, FileSpreadsheet, FileText, Folder, List, type LucideIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { ChevronDown, File, List } from 'lucide-react'
 import type { FileEntry } from '@shared/ipc'
 import { formatFileSize } from '@renderer/lib/format-file-size'
+import { buildScanTree } from '@renderer/lib/tree'
+import { FolderTree } from './folder-tree'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card } from './ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 
-const spreadsheetIcon = { icon: FileSpreadsheet, color: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' }
-const imageIcon = { icon: FileImage, color: 'bg-violet-500/15 text-violet-700 dark:text-violet-300' }
-const amberIconColor = 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-const fileIcons: Record<string, { icon: LucideIcon; color: string } | undefined> = {
-  '.pdf': { icon: FileText, color: 'bg-rose-500/15 text-rose-700 dark:text-rose-300' },
-  '.xlsx': spreadsheetIcon,
-  '.csv': spreadsheetIcon,
-  '.jpg': imageIcon,
-  '.png': imageIcon,
-  '.zip': { icon: Archive, color: amberIconColor }
+function EntryDetails({ entry }: { entry: FileEntry }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+      <Badge variant="outline" className="rounded font-mono text-muted-foreground">
+        {entry.type === 'folder' ? 'Folder' : entry.ext || 'File'}
+      </Badge>
+      <span><span className="sr-only">Size </span>{formatFileSize(entry.size)}</span>
+      <span>Modified <time dateTime={entry.modifiedAt}>{entry.modifiedAt}</time></span>
+    </div>
+  )
 }
-const folderIcon = { icon: Folder, color: amberIconColor }
-const defaultFileIcon = { icon: FileText, color: 'bg-blue-500/15 text-blue-700 dark:text-blue-300' }
 
 function FileRow({ entry }: { entry: FileEntry }) {
-  const extension = fileIcons[entry.ext]
-  const { icon: Icon, color } = entry.type === 'folder' ? folderIcon : extension ?? defaultFileIcon
-
   return (
-    <TableRow>
-      <TableCell className="pl-5 font-medium">
-        <div className="flex items-center gap-2.5">
-          <span className={`grid size-7 shrink-0 place-items-center rounded-md ${color}`}>
-            <Icon className="size-3.5" aria-hidden="true" />
-          </span>
-          {entry.name}
-        </div>
-      </TableCell>
-      <TableCell>
-        {entry.ext ? (
-          <Badge variant="outline" className="rounded font-mono text-muted-foreground">{entry.ext}</Badge>
-        ) : '—'}
-      </TableCell>
-      <TableCell className="text-muted-foreground capitalize">{entry.type}</TableCell>
-      <TableCell className="text-right text-muted-foreground tabular-nums">{formatFileSize(entry.size)}</TableCell>
-      <TableCell className="text-muted-foreground tabular-nums"><time dateTime={entry.modifiedAt}>{entry.modifiedAt}</time></TableCell>
-      <TableCell className="pr-5 font-mono text-xs text-muted-foreground">{entry.relativePath}</TableCell>
-    </TableRow>
+    <div className="flex min-w-[12rem] flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md px-2 py-1.5 hover:bg-muted/40">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <File className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="truncate text-sm font-medium" title={entry.relativePath}>{entry.name}</span>
+      </div>
+      <EntryDetails entry={entry} />
+    </div>
   )
 }
 
@@ -56,6 +40,7 @@ interface ScannedItemsProps {
 
 export function ScannedItems({ entries, hasPendingChanges, isScanning }: ScannedItemsProps) {
   const [expanded, setExpanded] = useState(true)
+  const tree = useMemo(() => buildScanTree(entries ?? []), [entries])
   const count = entries?.length ?? 0
 
   return (
@@ -83,21 +68,11 @@ export function ScannedItems({ entries, hasPendingChanges, isScanning }: Scanned
             Scan again to apply your changes.
           </p>
         )}
-        <div id="scan-results" className="border-t" hidden={!expanded}>
+        <div id="scan-results" className="overflow-x-auto border-t" hidden={!expanded}>
           {count > 0 ? (
-            <Table aria-labelledby="scanned-items-title">
-              <TableHeader className="bg-muted/70 text-xs text-muted-foreground">
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-5">Name</TableHead>
-                  <TableHead>Extension</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead className="text-right">Size</TableHead>
-                  <TableHead>Modified</TableHead>
-                  <TableHead className="pr-5">Relative path</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>{entries?.map((entry) => <FileRow key={entry.id} entry={entry} />)}</TableBody>
-            </Table>
+            <FolderTree nodes={tree} label="Scanned folders and files"
+              renderItem={({ item }) => <FileRow entry={item} />}
+              renderFolderDetails={({ item }) => item && <EntryDetails entry={item} />} />
           ) : (
             <p className="px-5 py-8 text-center text-sm text-muted-foreground">
               {isScanning ? 'Scanning…' : entries ? 'No items match the current scan options.' : 'Scan the selected folder to see its contents.'}
