@@ -13,6 +13,7 @@ export const DEFAULT_EXCLUSIONS = [
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultScope: 'files-only',
   exclusions: [...DEFAULT_EXCLUSIONS],
+  deleteEmptyFolders: false,
   ai: {
     preset: 'openrouter',
     baseUrl: 'https://openrouter.ai/api/v1',

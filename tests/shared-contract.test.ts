@@ -4,6 +4,7 @@ import {
   AiPlanResponseSchema,
   AppSettingsSchema,
   FileEntrySchema,
+  IpcArgumentSchemas,
   OpenRouterModelSchema,
   OperationManifestSchema,
   OrganizationPlanSchema,
@@ -59,7 +60,7 @@ describe('shared contracts', () => {
     for (const preset of ['openrouter', 'lmstudio', 'custom']) {
       const ai = { preset, baseUrl: 'http://localhost:1234/v1', model: 'test-model', allowRename: false }
       expect(AppSettingsSchema.parse({ ...settings, apiKey: 'example', ai: { ...ai, apiKey: 'example' } }))
-        .toEqual({ ...settings, ai: { ...ai, reasoningEffort: 'default' } })
+        .toEqual({ ...settings, deleteEmptyFolders: false, ai: { ...ai, reasoningEffort: 'default' } })
     }
   })
 
@@ -93,5 +94,11 @@ describe('shared contracts', () => {
       expect(OperationManifestSchema.parse({ ...manifest, status })).toEqual({ ...manifest, deletedEmptyDirs: [], status })
     }
     expect(OperationManifestSchema.safeParse({ ...manifest, status: 'pending' }).success).toBe(false)
+  })
+
+  it('defaults cleanup to off and validates the Apply option separately from the plan', () => {
+    expect(IpcArgumentSchemas.executePlan.parse([plan])).toEqual([plan, false])
+    expect(IpcArgumentSchemas.executePlan.parse([plan, true])).toEqual([plan, true])
+    expect(IpcArgumentSchemas.executePlan.safeParse([plan, 'true']).success).toBe(false)
   })
 })

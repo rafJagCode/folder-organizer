@@ -34,6 +34,7 @@ export const AiSettingsSchema = z.object({
 export const AppSettingsSchema = z.object({
   defaultScope: ScanScopeSchema,
   exclusions: z.array(z.string()),
+  deleteEmptyFolders: z.boolean().default(false),
   ai: AiSettingsSchema
 })
 
@@ -126,7 +127,7 @@ export const IpcArgumentSchemas = {
   generateAiPlan: z.tuple([planRootPath, fileEntries, AiSettingsSchema]),
   fetchOpenRouterModels: z.tuple([AiSettingsSchema.shape.baseUrl.optional()]),
   validatePlan: z.tuple([OrganizationPlanSchema]),
-  executePlan: z.tuple([OrganizationPlanSchema]),
+  executePlan: z.tuple([OrganizationPlanSchema, z.boolean().default(false)]),
   undoPlan: z.tuple([ManifestIdSchema]),
   getUndoHistory: noArguments,
   getSettings: noArguments,

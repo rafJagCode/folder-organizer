@@ -24,7 +24,7 @@ function entriesById(entries: FileEntry[]): Map<string, FileEntry> {
 }
 
 export function registerIpcHandlers(): void {
-  let selection: { rootPath: string; entries?: FileEntry[] } | undefined
+  let selection: { rootPath: string; scan?: { entries: FileEntry[]; exclusions: string[] } } | undefined
   let pendingFileOperation = Promise.resolve()
 
   function withFileOperation<T>(operation: () => Promise<T>): Promise<T> {
@@ -38,7 +38,7 @@ export function registerIpcHandlers(): void {
   }
 
   function planEntries(rootPath: string, entries: FileEntry[]): FileEntry[] {
-    const scanned = selectedFolder(rootPath)?.entries
+    const scanned = selectedFolder(rootPath)?.scan?.entries
     if (!scanned) throw new Error('Scan the selected folder before generating a plan')
     if (entries.length !== scanned.length || !isDeepStrictEqual(entriesById(entries), entriesById(scanned))) {
       throw new Error('The plan entries do not match the latest scan')
@@ -48,11 +48,11 @@ export function registerIpcHandlers(): void {
 
   function validate(plan: OrganizationPlan): ValidationResult {
     const folder = selectedFolder(plan.rootPath)
-    if (!folder?.entries) {
+    if (!folder?.scan) {
       return { valid: false, errors: ['Scan the selected folder before validating a plan'], warnings: [], sanitizedPlan: null }
     }
     // The AI rename setting applies to generation. Manual plan edits can rename items.
-    return validateOrganizationPlan(folder.rootPath, folder.entries, plan, true)
+    return validateOrganizationPlan(folder.rootPath, folder.scan.entries, plan, true)
   }
 
   const handlers: IpcHandlers = {
@@ -66,9 +66,10 @@ export function registerIpcHandlers(): void {
     scanDirectory: options => withFileOperation(async () => {
       const folder = selectedFolder(options.rootPath)
       if (!folder) throw new Error('Select the folder before scanning it')
-      folder.entries = undefined
-      folder.entries = await scanDirectory({ ...options, rootPath: folder.rootPath })
-      return folder.entries
+      folder.scan = undefined
+      const entries = await scanDirectory({ ...options, rootPath: folder.rootPath })
+      folder.scan = { entries, exclusions: options.exclusions }
+      return entries
     }),
     async generateRulesPlan(rootPath, entries, strategy) {
       return generateRulesPlan(rootPath, planEntries(rootPath, entries), strategy)
@@ -91,17 +92,20 @@ export function registerIpcHandlers(): void {
     async validatePlan(plan) {
       return validate(plan)
     },
-    executePlan: plan => withFileOperation(async () => {
+    executePlan: (plan, deleteEmptyFolders) => withFileOperation(async () => {
       const { errors, sanitizedPlan } = validate(plan)
       if (!sanitizedPlan) throw new Error(errors.join('\n'))
-      if (selection) selection.entries = undefined
-      return executeOrganizationPlan({ rootPath: sanitizedPlan.rootPath, plan: sanitizedPlan, saveManifestFn: saveManifest })
+      const exclusions = selection?.scan?.exclusions
+      if (selection) selection.scan = undefined
+      return executeOrganizationPlan({
+        rootPath: sanitizedPlan.rootPath, plan: sanitizedPlan, saveManifestFn: saveManifest, deleteEmptyFolders, exclusions
+      })
     }),
     undoPlan: manifestId => withFileOperation(async () => {
       const manifest = await loadManifest(manifestId)
       if (!manifest) throw new Error('Operation manifest not found')
       if (manifest.status === 'reverted') return manifest
-      if (selection) selection.entries = undefined
+      if (selection) selection.scan = undefined
       const reverted = await rollbackOperationManifest(manifest)
       if (reverted.status !== manifest.status) await updateManifestStatus(manifestId, reverted.status)
       return reverted

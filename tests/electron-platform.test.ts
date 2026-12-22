@@ -43,6 +43,7 @@ const encryptedKey = Buffer.from([25, 30, 55, 80])
 const settings: AppSettings = {
   defaultScope: 'recursive',
   exclusions: ['*.tmp'],
+  deleteEmptyFolders: true,
   ai: {
     preset: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'test-model',
     allowRename: true, reasoningEffort: 'high'
@@ -164,7 +165,9 @@ describe('Electron IPC bridge', () => {
   it('validates against the selected scan and persists moves and retryable undo', async () => {
     const api = await exposeApi()
     await writeFile(join(rootPath, 'draft.txt'), 'original')
-    const scanOptions = { rootPath, scope: 'files-only' as const, exclusions: [] }
+    await mkdir(join(rootPath, 'Unused'))
+    await mkdir(join(rootPath, 'Protected/Empty'), { recursive: true })
+    const scanOptions = { rootPath, scope: 'files-only' as const, exclusions: ['Protected'] }
     await expect(api.scanDirectory(scanOptions)).rejects.toThrow(/select/i)
     await expect(api.selectFolder()).resolves.toBe(rootPath)
     await expect(api.scanDirectory({ ...scanOptions, rootPath: tempPath })).rejects.toThrow(/select/i)
@@ -174,13 +177,17 @@ describe('Electron IPC bridge', () => {
 
     const incomplete = { ...plan, operations: [] }
     await expect(api.validatePlan(incomplete)).resolves.toMatchObject({ valid: false })
-    await expect(api.executePlan(incomplete)).rejects.toThrow(/missing operation/i)
+    await expect(api.executePlan(incomplete, true)).rejects.toThrow(/missing operation/i)
+    await expect(readdir(join(rootPath, 'Unused'))).resolves.toEqual([])
     const outside = { ...plan, operations: [{ ...plan.operations[0], targetRelativePath: '../draft.txt' }] }
     await expect(api.validatePlan(outside)).resolves.toMatchObject({ valid: false })
     await expect(api.validatePlan(plan)).resolves.toMatchObject({ valid: true })
 
-    const manifest = await api.executePlan(plan)
+    const manifest = await api.executePlan(plan, true)
 
+    expect(manifest.deletedEmptyDirs).toEqual(['Unused'])
+    await expect(readdir(join(rootPath, 'Unused'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(readdir(join(rootPath, 'Protected/Empty'))).resolves.toEqual([])
     await expect(readFile(join(rootPath, 'Documents/draft.txt'), 'utf8')).resolves.toBe('original')
     await expect(api.executePlan(plan)).rejects.toThrow(/scan the selected folder/i)
     await expect(api.getUndoHistory()).resolves.toEqual([manifest])
@@ -192,6 +199,7 @@ describe('Electron IPC bridge', () => {
     const reverted = { ...manifest, status: 'reverted' }
     await expect(Promise.all([api.undoPlan(manifest.id), api.undoPlan(manifest.id)])).resolves.toEqual([reverted, reverted])
     await expect(readFile(join(rootPath, 'draft.txt'), 'utf8')).resolves.toBe('original')
+    await expect(readdir(join(rootPath, 'Unused'))).resolves.toEqual([])
     await expect(api.getUndoHistory()).resolves.toEqual([reverted])
   })
 

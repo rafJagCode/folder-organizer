@@ -7,6 +7,7 @@ import { createOrganizer } from '@renderer/lib/organizer'
 const rootPath = 'C:/Work'
 const settings: AppSettings = {
   defaultScope: 'recursive', exclusions: ['*.tmp'],
+  deleteEmptyFolders: false,
   ai: {
     preset: 'openrouter', baseUrl: 'https://models.example/v1', model: 'test-model',
     allowRename: false, reasoningEffort: 'default'

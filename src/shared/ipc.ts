@@ -36,7 +36,7 @@ export interface IpcApi {
   generateAiPlan(rootPath: string, entries: FileEntry[], settings: AiSettings): Promise<OrganizationPlan>
   fetchOpenRouterModels(baseUrl?: string): Promise<OpenRouterModel[]>
   validatePlan(plan: OrganizationPlan): Promise<ValidationResult>
-  executePlan(plan: OrganizationPlan): Promise<OperationManifest>
+  executePlan(plan: OrganizationPlan, deleteEmptyFolders?: boolean): Promise<OperationManifest>
   undoPlan(manifestId: string): Promise<OperationManifest>
   getUndoHistory(): Promise<OperationManifest[]>
   getSettings(): Promise<AppSettings>
