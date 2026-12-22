@@ -4,7 +4,7 @@ import { buildPlanTree, buildScanTree } from '@renderer/lib/tree'
 
 function entry(relativePath: string, type: FileEntry['type'] = 'file'): FileEntry {
   return {
-    id: relativePath, name: relativePath.split('/').at(-1) ?? relativePath,
+    id: relativePath, name: relativePath.split(/[\\/]/).filter(Boolean).at(-1) ?? relativePath,
     relativePath, type, ext: type === 'file' ? '.txt' : '', size: 12, modifiedAt: '2026-12'
   }
 }
@@ -33,10 +33,24 @@ describe('scan tree', () => {
     ])
   })
 
-  it('preserves a literal backslash in a scanned filename', () => {
-    const file = entry('Work/notes\\draft.txt')
-    expect(buildScanTree([file])).toMatchObject([
-      { kind: 'folder', name: 'Work', children: [{ kind: 'item', name: file.name, item: file }] }
+  it('normalizes mixed separators and joins explicitly scanned folders to nested files', () => {
+    const report = entry('Work\\Reports/annual.txt')
+    const notes = entry('Work/Reports\\notes.txt')
+    const reports = entry('./Work\\Reports/', 'folder')
+    const work = entry('Work', 'folder')
+
+    expect(buildScanTree([report, notes, reports, work])).toMatchObject([
+      { kind: 'folder', item: work, children: [
+        { kind: 'folder', item: reports, children: [{ item: report }, { item: notes }] }
+      ] }
+    ])
+  })
+
+  it('preserves literal backslashes in names emitted by the scanner', () => {
+    const directory = { ...entry('Work\\Drafts', 'folder'), name: 'Work\\Drafts' }
+    const file = { ...entry('Work\\Drafts/notes\\draft.txt'), name: 'notes\\draft.txt' }
+    expect(buildScanTree([file, directory])).toMatchObject([
+      { kind: 'folder', name: directory.name, item: directory, children: [{ kind: 'item', name: file.name, item: file }] }
     ])
   })
 })
@@ -56,7 +70,9 @@ describe('plan tree', () => {
         { kind: 'item', name: 'a.txt', item: notes }
       ] },
       { kind: 'folder', name: 'Selected folder (root)', children: [{ kind: 'item', item: root }] },
-      { kind: 'folder', name: 'Unchanged / Keep', children: [{ kind: 'item', item: keep }] }
+      { kind: 'folder', name: 'Unchanged / Keep', children: [
+        { kind: 'folder', name: 'Original', children: [{ kind: 'item', item: keep }] }
+      ] }
     ])
   })
 
@@ -78,5 +94,23 @@ describe('plan tree', () => {
 
     expect(buildPlanTree(plan, before)).toMatchObject([{ name: 'Work', children: [{ item: after }] }])
     expect(buildPlanTree(plan)).toMatchObject([{ name: 'Archives', children: [{ item: after }] }])
+  })
+
+  it('retains a folder operation and its children under a single destination branch', () => {
+    const archive = operation('archive', 'Archive')
+    const duplicate = operation('duplicate', 'Archive')
+    const report = operation('report', 'Archive\\Reports/report.txt')
+    const notes = operation('notes', 'Archive/notes.txt')
+    const keep = { ...operation('keep', 'Archive/notes.txt', 'keep'), sourceRelativePath: 'Archive/notes.txt' }
+    const plan = { rootPath: 'C:/Work', operations: [report, archive, notes, duplicate, keep] }
+    const entries = new Map([archive, duplicate].map(({ id, sourceRelativePath }) => [id, entry(sourceRelativePath, 'folder')]))
+    const [branch, kept] = buildPlanTree(plan, null, entries)
+
+    expect(branch).toMatchObject({ kind: 'folder', name: 'Archive', rows: [{ item: archive }, { item: duplicate }], children: [
+      { kind: 'folder', name: 'Reports', children: [{ item: report }] },
+      { kind: 'item', item: notes }
+    ] })
+    expect(kept).toMatchObject({ kind: 'folder', children: [{ name: 'Archive', children: [{ item: keep }] }] })
+    if (kept?.kind === 'folder') expect(kept.children[0]?.id).not.toBe(branch?.id)
   })
 })

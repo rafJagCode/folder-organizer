@@ -52,6 +52,7 @@ function FolderBranch<T>({ node, collapsed, onToggle, renderItem, renderFolderDe
         )}
         {renderFolderDetails?.(node)}
       </div>
+      {node.rows?.map(row => <div key={row.id}>{renderItem(row)}</div>)}
       {count > 0 && (
         <ul id={childrenId} role="list" hidden={!expanded}
           className="ml-4 space-y-1 border-l border-border/80 pt-1 pl-2 sm:ml-5 sm:pl-3">
@@ -85,9 +86,9 @@ export function FolderTree<T>({ nodes, label, renderItem, renderFolderDetails }:
   return (
     <div className="min-w-0">
       <div role="group" aria-label={`${label} controls`} className="sticky top-0 z-10 flex flex-wrap gap-2 border-b bg-card px-3 py-2">
-        <Button type="button" variant="outline" size="sm" disabled={!folderIds.length} aria-controls={treeId}
+        <Button type="button" variant="outline" size="sm" disabled={!folderIds.some(id => collapsed.has(id))} aria-controls={treeId}
           onClick={() => setCollapsed(new Set())}>Expand All</Button>
-        <Button type="button" variant="outline" size="sm" disabled={!folderIds.length} aria-controls={treeId}
+        <Button type="button" variant="outline" size="sm" disabled={!folderIds.some(id => !collapsed.has(id))} aria-controls={treeId}
           onClick={() => setCollapsed(new Set(folderIds))}>Collapse All</Button>
       </div>
       <ul id={treeId} role="list" aria-label={label} className="space-y-1 p-2 sm:p-3">

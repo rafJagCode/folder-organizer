@@ -155,8 +155,8 @@ export function PlanPreviewPanel({
   const [changedAction, setChangedAction] = useState<PlannedOperation | null>(null)
   const movedSwitch = useRef<HTMLButtonElement>(null)
   const treeContainer = useRef<HTMLDivElement>(null)
-  const tree = useMemo(() => buildPlanTree(draft, editingOperation), [draft, editingOperation])
   const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
+  const tree = useMemo(() => buildPlanTree(draft, editingOperation, entriesById), [draft, editingOperation, entriesById])
   const validation = review.status === 'checked' ? review.result : null
   const validatedPlan = validation?.valid ? validation.sanitizedPlan : null
   const moves = movingOperations(validatedPlan ?? draft)

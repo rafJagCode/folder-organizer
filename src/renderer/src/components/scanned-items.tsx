@@ -58,7 +58,7 @@ export function ScannedItems({ entries, hasPendingChanges, isScanning }: Scanned
           </div>
           <Button type="button" variant="ghost" size="sm" className="text-muted-foreground"
             aria-label={expanded ? 'Collapse scanned items' : 'Expand scanned items'}
-            aria-expanded={expanded} aria-controls="scan-results" onClick={() => setExpanded(!expanded)}>
+            aria-expanded={expanded} aria-controls="scan-results" onClick={() => setExpanded(previous => !previous)}>
             <span className="hidden sm:inline">{expanded ? 'Collapse' : 'Expand'}</span>
             <ChevronDown className={expanded ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden="true" />
           </Button>

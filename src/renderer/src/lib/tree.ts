@@ -6,6 +6,7 @@ export interface TreeFolder<T> {
   name: string
   children: TreeNode<T>[]
   item?: T
+  rows?: TreeItem<T>[]
 }
 
 export interface TreeItem<T> {
@@ -23,9 +24,13 @@ function folder<T>(id: string, name: string): TreeFolder<T> {
   return { kind: 'folder', id, name, children: [] }
 }
 
+function pathParts(path: string, normalizeSeparators = true): string[] {
+  return (normalizeSeparators ? path.replaceAll('\\', '/') : path).split('/').filter(part => part && part !== '.')
+}
+
 function folderAt<T>(root: TreeFolder<T>, folders: Map<string, TreeFolder<T>>, parts: string[]): TreeFolder<T> {
   let parent = root
-  let path = ''
+  let path = root.id
 
   for (const name of parts) {
     path += `/${name}`
@@ -54,10 +59,11 @@ function sortChildren<T>({ children }: TreeFolder<T>): void {
 export function buildScanTree(entries: readonly FileEntry[]): TreeNode<FileEntry>[] {
   const root = folder<FileEntry>('root', '')
   const folders = new Map<string, TreeFolder<FileEntry>>()
+  // The scanner emits slash-separated paths. A backslash in a basename identifies a literal POSIX name.
+  const normalizeSeparators = !entries.some(({ name }) => name.includes('\\'))
 
   for (const entry of entries) {
-    // The scanner emits forward slashes, even on Windows.
-    const parts = entry.relativePath.split('/').filter(Boolean)
+    const parts = pathParts(entry.relativePath, normalizeSeparators)
     if (entry.type === 'folder') {
       folderAt(root, folders, parts).item = entry
     } else {
@@ -72,7 +78,8 @@ export function buildScanTree(entries: readonly FileEntry[]): TreeNode<FileEntry
 
 export function buildPlanTree(
   plan: OrganizationPlan,
-  editingOperation?: PlannedOperation | null
+  editingOperation?: PlannedOperation | null,
+  entriesById?: ReadonlyMap<string, FileEntry>
 ): TreeNode<PlannedOperation>[] {
   const root = folder<PlannedOperation>('root', '')
   const rootMoves = folder<PlannedOperation>('group:root', 'Selected folder (root)')
@@ -84,10 +91,19 @@ export function buildPlanTree(
     const placement = editingOperation?.id === operation.id ? editingOperation : operation
     const isKept = placement.action === 'keep'
     const path = isKept ? placement.sourceRelativePath : placement.targetRelativePath
-    const parts = path.split(/[\\/]/).filter((part) => part && part !== '.')
-    const name = parts.pop() ?? path
-    const parent = isKept ? kept : parts.length ? folderAt(root, folders, parts) : rootMoves
-    parent.children.push({ kind: 'item', id: `item:${index}:${operation.id}`, name, item: operation })
+    const parts = pathParts(path)
+    const row: TreeItem<PlannedOperation> = {
+      kind: 'item', id: `item:${index}:${operation.id}`, name: parts.at(-1) ?? path, item: operation
+    }
+    const section = isKept ? kept : root
+    if (parts.length && entriesById?.get(operation.id)?.type === 'folder') {
+      const branch = folderAt(section, folders, parts)
+      const rows = (branch.rows ??= [])
+      rows.push(row)
+    } else {
+      const parent = !isKept && parts.length <= 1 ? rootMoves : folderAt(section, folders, parts.slice(0, -1))
+      parent.children.push(row)
+    }
   })
 
   sortChildren(root)
