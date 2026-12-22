@@ -1,8 +1,11 @@
-import { ArrowRight, CheckCircle2, CircleAlert, FileCheck2, FileText, Folder, FolderInput, LoaderCircle, RotateCcw, TriangleAlert } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { ArrowRight, CheckCircle2, CircleAlert, File, FileCheck2, Folder, FolderInput, LoaderCircle, RotateCcw, TriangleAlert } from 'lucide-react'
 import type { FileEntry, PlannedOperation, ValidationResult } from '@shared/ipc'
 import { formatFileSize } from '@renderer/lib/format-file-size'
 import { movingOperations, type BusyAction, type PlanDraft } from '@renderer/lib/organizer'
+import { buildPlanTree } from '@renderer/lib/tree'
 import { ErrorAlert } from './error-alert'
+import { FolderTree } from './folder-tree'
 import { Alert, AlertDescription, AlertTitle } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -11,7 +14,6 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from './ui/input'
 import { ScrollArea } from './ui/scroll-area'
 import { Switch } from './ui/switch'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 
 interface PlanPreviewPanelProps {
   plan: PlanDraft
@@ -87,22 +89,32 @@ interface PlanRowProps {
   operation: PlannedOperation
   entry: FileEntry | undefined
   disabled: boolean
-  showReason: boolean
-  onEdit: (operation: PlannedOperation) => void
+  switchRef?: Ref<HTMLButtonElement>
+  onFocusDestination: (operation: PlannedOperation) => void
+  onBlurRow: () => void
+  onEditDestination: (operation: PlannedOperation) => void
+  onEditAction: (operation: PlannedOperation) => void
 }
 
-function PlanRow({ operation, entry, disabled, showReason, onEdit }: PlanRowProps) {
+function PlanRow({
+  operation, entry, disabled, switchRef, onFocusDestination, onBlurRow, onEditDestination, onEditAction
+}: PlanRowProps) {
   const { sourceRelativePath, targetRelativePath, action, reason } = operation
   const isMove = action === 'move'
-  const SourceIcon = entry?.type === 'folder' ? Folder : FileText
+  const SourceIcon = entry?.type === 'folder' ? Folder : File
 
   return (
-    <TableRow>
-      <TableCell className="py-3 pl-4 whitespace-normal">
-        <div className="flex items-start gap-2.5">
-          <SourceIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    <div className="@container min-w-[14rem] rounded-md px-2 py-2 hover:bg-muted/30"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onBlurRow()
+      }}>
+      <div className="grid items-start gap-2 @min-[32rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto]">
+        <div className="flex min-w-0 items-start gap-2">
+          <SourceIcon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <div className="min-w-0 space-y-1">
-            <span className="block font-mono text-xs font-medium [overflow-wrap:anywhere]">{sourceRelativePath}</span>
+            <p className="font-mono text-xs font-medium [overflow-wrap:anywhere]">
+              <span className="mr-1.5 font-sans font-normal text-muted-foreground">From</span>{sourceRelativePath}
+            </p>
             {entry && (
               <Badge variant="outline" className="max-w-full rounded font-mono text-[0.6875rem] text-muted-foreground">
                 {entry.type === 'folder' ? 'Folder' : `${entry.ext || 'File'} · ${formatFileSize(entry.size)}`}
@@ -110,36 +122,38 @@ function PlanRow({ operation, entry, disabled, showReason, onEdit }: PlanRowProp
             )}
           </div>
         </div>
-      </TableCell>
-      <TableCell>
         <Input type="text" spellCheck={false} autoComplete="off" disabled={!isMove || disabled}
           aria-label={`Destination for ${sourceRelativePath}`}
+          title={isMove ? targetRelativePath : sourceRelativePath}
           className="h-8 bg-card font-mono text-xs md:text-xs" value={isMove ? targetRelativePath : sourceRelativePath}
-          onChange={(event) => onEdit({ ...operation, targetRelativePath: event.target.value })} />
-      </TableCell>
-      <TableCell>
-        <div className="flex items-center gap-2">
-          <Switch size="sm" checked={isMove} disabled={disabled} aria-label={`Move ${sourceRelativePath}`}
-            onCheckedChange={(checked) => onEdit({ ...operation, action: checked ? 'move' : 'keep' })} />
-          <span aria-hidden="true" className={isMove ? 'text-xs font-medium text-accent-foreground' : 'text-xs text-muted-foreground'}>
+          onFocus={() => onFocusDestination(operation)}
+          onChange={(event) => onEditDestination({ ...operation, targetRelativePath: event.target.value })} />
+        <div className="flex h-8 items-center gap-2">
+          <Switch ref={switchRef} size="sm" checked={isMove} disabled={disabled} aria-label={`Move ${sourceRelativePath}`}
+            onCheckedChange={(checked) => onEditAction({ ...operation, action: checked ? 'move' : 'keep' })} />
+          <Badge variant={isMove ? 'secondary' : 'outline'} className="w-12">
             {isMove ? 'Move' : 'Keep'}
-          </span>
+          </Badge>
         </div>
-      </TableCell>
-      {showReason && (
-        <TableCell className="pr-4 whitespace-normal">
-          {reason && <Badge variant="secondary" className="max-w-full rounded-md text-xs whitespace-normal">{reason}</Badge>}
-        </TableCell>
-      )}
-    </TableRow>
+        {reason && (
+          <Badge variant="secondary" className="ml-6 max-w-[calc(100%-1.5rem)] rounded-md whitespace-normal [overflow-wrap:anywhere] @min-[32rem]:col-span-3">
+            {reason}
+          </Badge>
+        )}
+      </div>
+    </div>
   )
 }
 
 export function PlanPreviewPanel({
   plan: { draft, original, review }, entries, busy, onEditOperation, onReset, onApply
 }: PlanPreviewPanelProps) {
-  const entriesById = new Map(entries.map((entry) => [entry.id, entry]))
-  const showReason = draft.operations.some(({ reason }) => Boolean(reason))
+  const [editingOperation, setEditingOperation] = useState<PlannedOperation | null>(null)
+  const [changedAction, setChangedAction] = useState<PlannedOperation | null>(null)
+  const movedSwitch = useRef<HTMLButtonElement>(null)
+  const treeContainer = useRef<HTMLDivElement>(null)
+  const tree = useMemo(() => buildPlanTree(draft, editingOperation), [draft, editingOperation])
+  const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
   const validation = review.status === 'checked' ? review.result : null
   const validatedPlan = validation?.valid ? validation.sanitizedPlan : null
   const moves = movingOperations(validatedPlan ?? draft)
@@ -155,6 +169,20 @@ export function PlanPreviewPanel({
   const unit = movesFolders ? 'item' : 'file'
   const moveLabel = `${moves.length} ${unit}${moves.length === 1 ? '' : 's'}`
   const canApply = !busy && Boolean(validatedPlan) && moves.length > 0
+
+  useLayoutEffect(() => {
+    if (!changedAction || !draft.operations.includes(changedAction)) return
+    // The switch remounts in its new group. A collapsed group has no switch to focus.
+    const focusTarget = movedSwitch.current ?? treeContainer.current
+    focusTarget?.focus()
+    setChangedAction(null)
+  }, [changedAction, draft])
+
+  function editAction(operation: PlannedOperation) {
+    setEditingOperation(null)
+    setChangedAction(operation)
+    onEditOperation(operation)
+  }
 
   return (
     <section id="plan-preview" aria-labelledby="plan-preview-title" className="min-w-0 scroll-mt-4">
@@ -174,25 +202,15 @@ export function PlanPreviewPanel({
           {validation && <PlanValidation validation={validation} itemCount={entries.length} />}
           <PlanSummary movesFolders={movesFolders} moveCount={moves.length}
             keepCount={draft.operations.length - moves.length} destinationCount={destinations.size} />
-          <ScrollArea horizontal className="rounded-lg border [&_[data-slot=scroll-area-viewport]]:max-h-[24rem]">
-            <Table aria-labelledby="plan-preview-title" scrollable className="min-w-[39rem] table-fixed">
-              <TableHeader className="sticky top-0 z-10 bg-secondary text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-[29%] pl-4">Before</TableHead>
-                  <TableHead>
-                    <span className="flex items-center gap-2"><ArrowRight className="size-3.5" aria-hidden="true" />After</span>
-                  </TableHead>
-                  <TableHead className="w-24">Action</TableHead>
-                  {showReason && <TableHead className="w-36 pr-4">Suggestion</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {draft.operations.map((operation, index) => (
-                  <PlanRow key={`${operation.id}-${index}`} operation={operation} entry={entriesById.get(operation.id)}
-                    disabled={Boolean(busy)} showReason={showReason} onEdit={onEditOperation} />
-                ))}
-              </TableBody>
-            </Table>
+          <ScrollArea ref={treeContainer} tabIndex={-1} role="region" aria-label="Proposed destination folders" horizontal
+            className="rounded-lg border [&_[data-slot=scroll-area-viewport]]:max-h-[24rem]">
+            <FolderTree nodes={tree} label="Proposed destination folders"
+              renderItem={({ item }) => (
+                <PlanRow operation={item} entry={entriesById.get(item.id)} disabled={Boolean(busy)}
+                  switchRef={item === changedAction ? movedSwitch : undefined}
+                  onFocusDestination={(operation) => setEditingOperation((active) => active?.id === operation.id ? active : operation)}
+                  onBlurRow={() => setEditingOperation(null)} onEditDestination={onEditOperation} onEditAction={editAction} />
+              )} />
           </ScrollArea>
         </CardContent>
         <CardFooter className="flex-wrap justify-between gap-3 rounded-b-xl border-t bg-muted/25 px-5 py-3.5 sm:px-6 [&.border-t]:pt-3.5">
